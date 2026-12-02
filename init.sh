@@ -1,320 +1,291 @@
 #!/bin/bash
+# Deploys the lab into a running EDA: the eda-telemetry namespace, the
+# telemetry stack and the EDA resources that build the fabric and export its
+# telemetry.
+#
+# Where EDA runs its digital twin (CX), the switches and servers are created
+# there. Otherwise the fabric is a containerlab topology that you deploy after
+# this script, see clab/README.md.
+#
+# usage: EDA_URL=https://eda.example.com:9443 ./init.sh
+#
+# environment:
+#   EDA_URL        address of the EDA UI in your browser. Grafana is reached
+#                  through EDA and builds its links with it.
+#   K8S_LB_PREFIX  containerlab variant: prefix that the switches route to the
+#                  containerlab host to reach the syslog collector in
+#                  Kubernetes. Default: the address of the Alloy load balancer.
+#   https_proxy    proxy that Grafana uses to download its plugins
+#
+# The script can be run again, for example after a change to the manifests.
 
-function check-required-binaries {
-    local missing_binaries=()
-    
-    if ! command -v kubectl &> /dev/null; then
-        missing_binaries+=("kubectl")
-    fi
-    
-    if ! command -v helm &> /dev/null; then
-        missing_binaries+=("helm")
-    fi
-    
-    if [ ${#missing_binaries[@]} -gt 0 ]; then
-        echo "Error: Required binaries not found: ${missing_binaries[*]}"
-        echo "Please install the missing binaries before running this script."
-        echo "  https://github.com/eda-labs/eda-telemetry-lab?tab=readme-ov-file#requirements"
-        exit 1
-    fi
-}
+set -euo pipefail
+cd "$(dirname "$0")"
 
-function install-uv {
-    # error if uv is not in the path
-    if ! command -v uv &> /dev/null;
-    then
-        echo "Installing uv";
-        curl -LsSf https://astral.sh/uv/install.sh | sh
-    fi
+LAB_NS=eda-telemetry  # EDA namespace of the lab, also holds the telemetry stack
+CORE_NS=eda-system    # namespace of EDA itself
+CLAB_TOPOLOGY=eda-st.clab.yaml
+# Node profile of the simulated switches, as in cx/topology/lab-topo.yaml.
+CX_NODE_PROFILE=srlinux-ghcr-26.7.1
+SWITCHES="leaf1 leaf2 leaf3 leaf4 spine1 spine2"
 
-}
+EDA_URL=${EDA_URL:-}
+EDA_URL=${EDA_URL%/}
 
-indent_out() { sed 's/^/    /'; }
-
-# Check required binaries before proceeding
-check-required-binaries
-
-# Term colors
 GREEN="\033[0;32m"
 RED="\033[0;31m"
 RESET="\033[0m"
 
-# k8s and cx namespace
-# this is where the telemetry stack will be installed
-# and in case of CX variant, where the nodes will be created
-ST_STACK_NS=eda-telemetry
-
-EDA_CORE_NS=eda-system
-
-EDA_URL=${EDA_URL:-""} # e.g. https://my.eda.com or https://10.1.0.1:9443
-
-# namespace where default EDA resources are
-DEFAULT_USER_NS=eda
-
-# Check if EDA CX deployment is present
-CX_DEP=$(kubectl get -A deployment -l eda.nokia.com/app=cx 2>/dev/null | grep eda-cx || true)
-
-# get toolbox pod name and error if not found
-TOOLBOX_POD=$(kubectl -n ${EDA_CORE_NS} get pods -l eda.nokia.com/app=eda-toolbox -o jsonpath="{.items[0].metadata.name}")
-
-if [[ -z "$TOOLBOX_POD" ]]; then
-    echo -e "${RED}Error: Toolbox pod not found.${RESET}"
+step() { echo -e "${GREEN}--> $*${RESET}"; }
+indent_out() { sed 's/^/    /'; }
+fail() {
+    echo -e "${RED}Error: $*${RESET}" >&2
     exit 1
-fi
-
-# Define edactl alias function
-edactl() {
-    kubectl -n ${EDA_CORE_NS} exec ${TOOLBOX_POD} \
-        -- edactl "$@"
 }
 
-# Run namespace bootstrap.
-echo -e "${GREEN}--> Creating ${ST_STACK_NS} namespace...${RESET}"
-edactl namespace bootstrap create --from-namespace eda ${ST_STACK_NS} 2>&1 | indent_out
+# Rendered manifests and pages go here, the files of the repository stay as
+# they are.
+RENDERED=$(mktemp -d)
+trap 'rm -rf "${RENDERED}"' EXIT
 
-if [[ ${PIPESTATUS[0]} -eq 0 ]]; then
-    echo "Namespace ${ST_STACK_NS} bootstrap completed successfully." | indent_out
-elif kubectl get namespace ${ST_STACK_NS} &> /dev/null; then
-    echo "Namespace ${ST_STACK_NS} already exists." | indent_out
-else
-    echo "--> Warning: Namespace ${ST_STACK_NS} bootstrap failed. Only EDA 26.8.2 and newer are supported."
+# --- requirements --------------------------------------------------------------
+
+missing=()
+for binary in kubectl helm; do
+    command -v "${binary}" >/dev/null 2>&1 || missing+=("${binary}")
+done
+if [ ${#missing[@]} -gt 0 ]; then
+    fail "${missing[*]} not found. See https://github.com/eda-labs/eda-telemetry-lab#requirements"
 fi
 
-if [[ -n "$CX_DEP" ]]; then
-    echo -e "${GREEN}--> EDA CX variant detected.${RESET}"
-    IS_CX=true
-    NODE_PREFIX=${ST_STACK_NS}
-
-    echo -e "${GREEN}--> Deploying topology in EDA Digital Twin (CX)${RESET}"
-    TOPO_OUTPUT=$(kubectl -n ${ST_STACK_NS} create -f ./cx/topology/lab-topo.yaml)
-    echo "$TOPO_OUTPUT" | indent_out
-
-    # Extract the topology resource name from the output
-    TOPO_NAME=$(echo "$TOPO_OUTPUT" | awk '{print $1}')
-
-    echo -e "${GREEN}--> Waiting for topology to be ready...${RESET}"
-    if ! kubectl -n ${ST_STACK_NS} wait --for=jsonpath='{.status.result}'=Success "$TOPO_NAME" --timeout=300s 2>&1 | indent_out; then
-        # Check if result is Failed
-        TOPO_RESULT=$(kubectl -n ${ST_STACK_NS} get "$TOPO_NAME" -o jsonpath='{.status.result}' 2>/dev/null)
-        if [[ "$TOPO_RESULT" == "Failed" ]]; then
-            echo -e "${RED}Error: Topology deployment failed.${RESET}"
-            TOPO_MESSAGE=$(kubectl -n ${ST_STACK_NS} get "$TOPO_NAME" -o jsonpath='{.status.message}' 2>/dev/null)
-            echo -e "${RED}Status message: $TOPO_MESSAGE${RESET}"
-        else
-            echo -e "${RED}Error: Timeout waiting for topology to complete.${RESET}"
-        fi
-        exit 1
-    fi
-
-    echo -e "${GREEN}--> Waiting for nodes to sync...${RESET}"
-    kubectl -n ${ST_STACK_NS} wait --for=jsonpath='{.status.node-state}'=Synced toponode --all --timeout=300s | indent_out
-
-    echo -e "${GREEN}--> Configuring servers in CX topology...${RESET}"
-    bash ./cx/topology/configure-servers.sh | indent_out
-else
-    echo -e "${GREEN}Containerlab variant detected (no CX pods found).${RESET}"
-    IS_CX=false
-    NODE_PREFIX="clab-eda-st"
-
-    # install uv and clab-connector
-    install-uv
-    uv tool install git+https://github.com/eda-labs/clab-connector.git
-    uv tool upgrade clab-connector
-
-        # Replace markers in the template and output to index.html
-    sed -e "s/__leaf1_addr__/10.58.2.11/g" \
-        -e "s/__leaf2_addr__/10.58.2.12/g" \
-        -e "s/__leaf3_addr__/10.58.2.13/g" \
-        -e "s/__leaf4_addr__/10.58.2.14/g" \
-        -e "s/__spine1_addr__/10.58.2.21/g" \
-        -e "s/__spine2_addr__/10.58.2.22/g" \
-        ./configs/servers/webui/index.tmpl.html \
-        > ./configs/servers/webui/index.html
+run_status=$(kubectl -n "${CORE_NS}" get engineconfig engine-config -o jsonpath='{.status.run-status}' 2>/dev/null || true)
+if [ "${run_status}" != Started ]; then
+    fail "EDA is not running in the current Kubernetes context ($(kubectl config current-context 2>/dev/null || echo none)): the run status of its engine is '${run_status:-unknown}'."
 fi
 
-# Update Grafana dashboard with correct node prefix
-DASHBOARD_FILE="charts/telemetry-stack/files/grafana/dashboards/st.json"
-if [[ -f "$DASHBOARD_FILE" ]]; then
-    echo -e "${GREEN}--> Updating Grafana dashboard with node prefix: $NODE_PREFIX${RESET}"
-    # First replace clab-eda-st with a temporary marker, then replace eda-st, then replace marker with final prefix
-    sed -i.bak "s/clab-eda-st/__TEMP_MARKER__/g" "$DASHBOARD_FILE"
-    sed -i "s/eda-st/$NODE_PREFIX/g" "$DASHBOARD_FILE"
-    sed -i "s/__TEMP_MARKER__/$NODE_PREFIX/g" "$DASHBOARD_FILE"
+TOOLBOX_POD=$(kubectl -n "${CORE_NS}" get pods -l eda.nokia.com/app=eda-toolbox -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+if [ -z "${TOOLBOX_POD}" ]; then
+    fail "the eda-toolbox pod was not found in the ${CORE_NS} namespace."
 fi
 
-# Install helm chart
-echo -e "${GREEN}--> Installing telemetry-stack helm chart...${RESET}"
+edactl() {
+    kubectl -n "${CORE_NS}" exec "${TOOLBOX_POD}" -- edactl "$@"
+}
 
-proxy_var="${https_proxy:-$HTTPS_PROXY}"
-if [[ -n "$proxy_var" ]]; then
-    echo "Using proxy for grafana deployment: $proxy_var"
-    noproxy="localhost\,127.0.0.1\,.local\,.internal\,.svc"
-
-    helm upgrade --install telemetry-stack ./charts/telemetry-stack \
-    --set https_proxy="$proxy_var" \
-    --set no_proxy="$noproxy" \
-    --set eda_url="${EDA_URL}" \
-    --create-namespace -n ${ST_STACK_NS} | indent_out
-else
-    helm upgrade --install telemetry-stack ./charts/telemetry-stack \
-    --set eda_url="${EDA_URL}" \
-    --create-namespace -n ${ST_STACK_NS} | indent_out
-fi
-
-
-
-echo -e "${GREEN}--> Waiting for alloy service be ready...${RESET}"
-echo "Note: First-time deployment may take several minutes while downloading container images." | indent_out
-ALLOY_IP=""
-RETRY_COUNT=0
-MAX_RETRIES=60  # Increased from 30 to 60 for initial deployments
-
-# First, wait for the alloy pod to be ready
-echo "Checking alloy pod status..." | indent_out
-kubectl wait --for=condition=ready pod -l app=alloy -n ${ST_STACK_NS} --timeout=600s | indent_out
-
-# Get external alloy IP when in Containerlab mode
-if [[ "$IS_CX" != "true" ]]; then
-    # Now wait for the service to get an external IP
-    while [ -z "$ALLOY_IP" ] && [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
-        ALLOY_IP=$(kubectl get svc alloy -n ${ST_STACK_NS} -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null)
-        if [ -z "$ALLOY_IP" ]; then
-            echo "Waiting for external IP... (attempt $((RETRY_COUNT+1))/$MAX_RETRIES)"
-            sleep 10
-            RETRY_COUNT=$((RETRY_COUNT+1))
-        fi
-    done
-    if [ -z "$ALLOY_IP" ]; then
-        echo "Error: Failed to get alloy external IP after $MAX_RETRIES attempts"
-        exit 1
-    fi
-
-    echo "Got alloy IP: $ALLOY_IP"
-
-
-    SYSLOG_CONFIG_FILE="manifests/common/0026_syslog.yaml"
-
-
-    if [[ ! -f "$SYSLOG_CONFIG_FILE" ]]; then
-        echo "Error: $SYSLOG_CONFIG_FILE not found."
-        exit 1
-    fi
-
-    # Update syslog.yaml with alloy IP when in Containerlab mode
-    # CX mode uses the internal DNS name
-    sed -i.bak -E "s/(\"host\": \")[^\"]+(\",)/\1${ALLOY_IP}\2/" "$SYSLOG_CONFIG_FILE"
-    echo "--> Updated syslog host to '$ALLOY_IP' in $SYSLOG_CONFIG_FILE"
-
-    CLAB_K8S_ROUTE_FILE="manifests/clab/0008_mgmt_route_to_k8s.yaml"
-    if [[ -f "$CLAB_K8S_ROUTE_FILE" ]]; then
-        K8S_LB_PREFIX=${K8S_LB_PREFIX:-$(kubectl -n metallb-system get ipaddresspool -o jsonpath='{range .items[*].spec.addresses[*]}{.}{"\n"}{end}' 2>/dev/null | grep -E '^[0-9]+\.' | head -n1)}
-        if [[ -z "$K8S_LB_PREFIX" ]]; then
-            K8S_LB_PREFIX=$(echo "$ALLOY_IP" | awk -F. '{print $1"."$2"."$3".0/24"}')
-        fi
-        sed -i.bak -E "s#(\"prefix\": \")(__K8S_LB_PREFIX__|[^\"]+)(\",)#\1${K8S_LB_PREFIX}\3#" "$CLAB_K8S_ROUTE_FILE"
-        echo "--> Updated clab Kubernetes route prefix to '$K8S_LB_PREFIX' in $CLAB_K8S_ROUTE_FILE"
-    fi
-
-    # Fetch EDA ext domain name from engine config
-    EDA_API=$(uv run ./scripts/get_eda_api.py)
-
-    # Ensure input is not empty
-    if [[ -z "$EDA_API" ]]; then
-    echo "No input provided. Exiting."
-    exit 1
-    fi
-
-    # save EDA API address to a file
-    echo "$EDA_API" > .eda_api_address
-
-fi
-
-
-# Install apps and EDA resources
-echo -e "${GREEN}--> Installing Prometheus and Kafka exporter EDA apps...${RESET}"
-# dir where manifests will be copied from the host to the toolbox pod
-TB_LAB_DIR="/tmp/eda-telemetry-lab"
-# copy manifests to the toolbox under /tmp/eda-telemetry-lab/manifests
-# first exec rm -rf /tmp/eda-telemetry-lab/manifests to avoid conflicts
-kubectl -n ${EDA_CORE_NS} exec ${TOOLBOX_POD} -- bash -c "rm -rf ${TB_LAB_DIR} && mkdir -p ${TB_LAB_DIR}"
-kubectl -n ${EDA_CORE_NS} cp ./manifests ${TOOLBOX_POD}:${TB_LAB_DIR}/manifests
-
-APP_INSTALL_WF=$(kubectl create -f ./manifests/0000_apps.yaml)
-APP_INSTALL_WF_NAME=$(echo "$APP_INSTALL_WF" | awk '{print $1}')
-echo "Workflow $APP_INSTALL_WF_NAME created" | indent_out
-
-echo -e "${GREEN}--> Waiting for EDA apps installation to complete...${RESET}"
-kubectl -n ${EDA_CORE_NS} wait --for=jsonpath='{.status.result}'=Completed $APP_INSTALL_WF_NAME --timeout=300s | indent_out
-
-# Apply a manifests directory in a single edactl transaction.
-# The app installer reports completion before the app pods (e.g. eda-kx with the kafka exporter admission webhook)
-# are rolled out and serving, which makes the transaction fail. A failed transaction is not applied at all, so retry it.
-function edactl-apply {
-    local commit_message=$1 manifests_dir=$2 output reason
-    for attempt in $(seq 1 30); do
-        if output=$(edactl apply --commit-message "$commit_message" -f "$manifests_dir" 2>&1); then
-            echo "$output" | indent_out
+# Applies a directory of manifests in a single transaction of EDA. The app
+# installer reports completion before the pods of the apps serve their
+# admission webhooks, which makes the transaction fail. A failed transaction
+# changes nothing, so it is safe to try again.
+edactl_apply() {
+    local message=$1 directory=$2 output reason attempt
+    for attempt in $(seq 30); do
+        if output=$(edactl apply --commit-message "${message}" -f "${directory}" 2>&1); then
+            # one line per file instead of one per resource
+            echo "${output}" | grep -v -- '- GVK: ' | sed "s|${directory}/||" | indent_out
             return 0
         fi
-        reason=$(echo "$output" | grep -E 'Caused by: .+' | tail -n1 | sed -E 's/.*Caused by: //')
-        echo "Attempt $attempt failed, retrying in 10s: ${reason:-$(echo "$output" | tail -n1)}" | cut -c1-250 | indent_out
+        reason=$(echo "${output}" | grep -E 'Caused by: .+' | tail -n1 | sed -E 's/.*Caused by: //' || true)
+        echo "Attempt ${attempt} failed, trying again in 10s: ${reason:-$(echo "${output}" | tail -n1)}" | cut -c1-250 | indent_out
         sleep 10
     done
-    echo "$output" | indent_out
+    echo "${output}" | indent_out
     return 1
 }
 
-echo -e "${GREEN}--> Creating EDA resources...${RESET}"
-if ! edactl-apply "installing eda-telemetry-lab common resources" ${TB_LAB_DIR}/manifests/common; then
-    echo -e "${RED}Error: Failed to create EDA resources from manifests/common.${RESET}"
-    exit 1
+# EDA is installed either with its digital twin (CX), which simulates the
+# nodes of a topology, or for nodes that exist, such as the ones of containerlab.
+if [ "$(kubectl -n "${CORE_NS}" get engineconfig engine-config -o jsonpath='{.spec.simulate}')" = true ]; then
+    VARIANT=cx
+else
+    VARIANT=clab
 fi
 
-# adding containerlab specific resources
-if [[ "$IS_CX" != "true" ]]; then
-    if ! edactl-apply "installing topolinks and interfaces" ${TB_LAB_DIR}/manifests/clab; then
-        echo -e "${RED}Error: Failed to create EDA resources from manifests/clab.${RESET}"
-        exit 1
+if [ -z "${EDA_URL}" ]; then
+    echo "EDA_URL is not set: Grafana works under any address of EDA, but the links that it" | indent_out
+    echo "shares have no address in them." | indent_out
+fi
+
+# --- namespace -----------------------------------------------------------------
+
+step "Creating the ${LAB_NS} namespace"
+if output=$(edactl namespace bootstrap create --from-namespace eda "${LAB_NS}" 2>&1); then
+    echo "${output}" | indent_out
+elif kubectl get namespace "${LAB_NS}" >/dev/null 2>&1; then
+    echo "The namespace exists already." | indent_out
+else
+    echo "${output}" | indent_out
+    fail "the namespace could not be created. The lab needs EDA 26.8.2 or later."
+fi
+
+# --- fabric --------------------------------------------------------------------
+
+if [ "${VARIANT}" = cx ]; then
+    step "Creating the fabric in the digital twin of EDA (CX)"
+    profiles=nodeprofiles.core.eda.nokia.com
+    if ! kubectl -n "${LAB_NS}" get "${profiles}" "${CX_NODE_PROFILE}" >/dev/null 2>&1; then
+        echo "Node profiles of SR Linux in the ${LAB_NS} namespace:" | indent_out
+        kubectl -n "${LAB_NS}" get "${profiles}" -o name | sed 's|.*/||' | grep '^srlinux' | indent_out | indent_out || true
+        fail "the node profile ${CX_NODE_PROFILE} is missing. It comes with the EDA playground 26.8.2 and later:
+       https://github.com/nokia-eda/kpt/tree/v26.8.2/eda-kpt-playground/${CX_NODE_PROFILE}"
+    fi
+
+    topology=$(kubectl create -o name -f cx/topology/lab-topo.yaml)
+    echo "${topology} created" | indent_out
+    if ! kubectl -n "${LAB_NS}" wait --for=jsonpath='{.status.result}'=Success "${topology}" --timeout=300s 2>&1 | indent_out; then
+        result=$(kubectl -n "${LAB_NS}" get "${topology}" -o jsonpath='{.status.result}: {.status.message}' 2>/dev/null || true)
+        fail "the topology was not deployed. ${result}"
+    fi
+
+    step "Waiting for EDA to be in sync with the switches"
+    kubectl -n "${LAB_NS}" wait --for=jsonpath='{.status.node-state}'=Synced toponodes --all --timeout=300s | indent_out
+
+    step "Configuring the servers"
+    bash cx/topology/configure-servers.sh | indent_out
+else
+    step "No digital twin (CX) in this EDA: the fabric runs in containerlab"
+    if ! command -v uv >/dev/null 2>&1; then
+        echo "Installing uv" | indent_out
+        curl -LsSf https://astral.sh/uv/install.sh | sh 2>&1 | indent_out
+        export PATH="${HOME}/.local/bin:${PATH}"
+    fi
+    # clab-connector hands the containerlab topology to EDA, see clab/README.md.
+    uv tool install git+https://github.com/eda-labs/clab-connector.git 2>&1 | indent_out
+    uv tool upgrade clab-connector 2>&1 | indent_out
+fi
+
+# --- telemetry stack -----------------------------------------------------------
+
+step "Installing the telemetry stack"
+helm_args=(--set "eda_url=${EDA_URL}")
+proxy=${https_proxy:-${HTTPS_PROXY:-}}
+if [ -n "${proxy}" ]; then
+    echo "Grafana downloads its plugins through the proxy ${proxy}" | indent_out
+    helm_args+=(--set "https_proxy=${proxy}" --set 'no_proxy=localhost\,127.0.0.1\,.local\,.internal\,.svc')
+fi
+helm upgrade --install telemetry-stack charts/telemetry-stack -n "${LAB_NS}" "${helm_args[@]}" | indent_out
+
+step "Waiting for Alloy, the syslog collector"
+echo "The first deployment downloads the container images, which takes a few minutes." | indent_out
+kubectl -n "${LAB_NS}" rollout status deployment/alloy --timeout=600s | indent_out
+
+cp -r manifests "${RENDERED}/manifests"
+
+# The switches send their syslog to an address of Alloy: their management
+# network resolves no names of the cluster.
+if [ "${VARIANT}" = cx ]; then
+    # The simulated switches run in the cluster.
+    alloy_ip=$(kubectl -n "${LAB_NS}" get service alloy -o jsonpath='{.spec.clusterIP}')
+    sed -i "s|__ALLOY_ADDRESS__|${alloy_ip}|" "${RENDERED}/manifests/common/0026_syslog.yaml"
+    echo "The switches send their syslog to ${alloy_ip}, the cluster address of Alloy." | indent_out
+else
+    # The switches run outside of the cluster and reach Alloy through its
+    # load balancer.
+    alloy_ip=""
+    for _ in $(seq 60); do
+        alloy_ip=$(kubectl -n "${LAB_NS}" get service alloy -o jsonpath='{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)
+        if [ -n "${alloy_ip}" ]; then
+            break
+        fi
+        sleep 5
+    done
+    if [ -z "${alloy_ip}" ]; then
+        fail "the alloy service got no address from the load balancer of the cluster, see 'kubectl -n ${LAB_NS} describe service alloy'."
+    fi
+    lb_prefix=${K8S_LB_PREFIX:-${alloy_ip}/32}
+    if ! [[ "${lb_prefix}" =~ ^[0-9]+(\.[0-9]+){3}/[0-9]+$ ]]; then
+        fail "K8S_LB_PREFIX is not an IPv4 prefix such as 172.18.255.0/24: ${lb_prefix}"
+    fi
+    sed -i "s|__ALLOY_ADDRESS__|${alloy_ip}|" "${RENDERED}/manifests/common/0026_syslog.yaml"
+    sed -i "s|__K8S_LB_PREFIX__|${lb_prefix}|" "${RENDERED}/manifests/clab/0008_mgmt_route_to_k8s.yaml"
+    echo "The switches send their syslog to ${alloy_ip} and route ${lb_prefix} to the containerlab host." | indent_out
+
+    # Address of the EDA API for clab-connector, see clab/README.md.
+    eda_api=$(uv run ./scripts/get_eda_api.py)
+    if [ -z "${eda_api}" ]; then
+        fail "the address of the EDA API was not found in the engine-config of EDA."
+    fi
+    echo "${eda_api}" >.eda_api_address
+fi
+
+# --- EDA apps and resources ------------------------------------------------------
+
+step "Installing the Prometheus and Kafka exporter apps of EDA"
+install=$(kubectl create -o name -f manifests/0000_apps.yaml)
+echo "${install} created" | indent_out
+kubectl -n "${CORE_NS}" wait --for=jsonpath='{.status.result}'=Completed "${install}" --timeout=300s | indent_out
+
+step "Creating the EDA resources"
+toolbox_dir=/tmp/eda-telemetry-lab
+kubectl -n "${CORE_NS}" exec "${TOOLBOX_POD}" -- bash -c "rm -rf ${toolbox_dir} && mkdir -p ${toolbox_dir}"
+kubectl -n "${CORE_NS}" cp "${RENDERED}/manifests" "${TOOLBOX_POD}:${toolbox_dir}/manifests"
+if ! edactl_apply "eda-telemetry-lab: exports, fabric and virtual networks" "${toolbox_dir}/manifests/common"; then
+    fail "EDA did not accept the resources of manifests/common."
+fi
+if [ "${VARIANT}" = clab ]; then
+    if ! edactl_apply "eda-telemetry-lab: server links of the containerlab topology" "${toolbox_dir}/manifests/clab"; then
+        fail "EDA did not accept the resources of manifests/clab."
     fi
 fi
 
-# add control panel for cx
-kubectl create configmap control-panel-nginx-conf \
---from-file=nginx.conf=configs/servers/webui/nginx.conf \
--n ${ST_STACK_NS} --dry-run=client -o yaml | kubectl apply -f - | indent_out
+# --- control panel ---------------------------------------------------------------
 
-if [[ "$IS_CX" == "true" ]]; then
-    # Get addresses for each node
-    leaf1_addr=$(kubectl get -n ${ST_STACK_NS} targetnode leaf1 -o jsonpath='{.spec.address}')
-    leaf2_addr=$(kubectl get -n ${ST_STACK_NS} targetnode leaf2 -o jsonpath='{.spec.address}')
-    leaf3_addr=$(kubectl get -n ${ST_STACK_NS} targetnode leaf3 -o jsonpath='{.spec.address}')
-    leaf4_addr=$(kubectl get -n ${ST_STACK_NS} targetnode leaf4 -o jsonpath='{.spec.address}')
-    spine1_addr=$(kubectl get -n ${ST_STACK_NS} targetnode spine1 -o jsonpath='{.spec.address}')
-    spine2_addr=$(kubectl get -n ${ST_STACK_NS} targetnode spine2 -o jsonpath='{.spec.address}')
+step "Deploying the control panel"
+# The page lets you shut ports on the switches themselves. It needs their
+# management addresses.
+sed_args=()
+for node in ${SWITCHES}; do
+    if [ "${VARIANT}" = cx ]; then
+        address=$(kubectl -n "${LAB_NS}" get targetnode "${node}" -o jsonpath='{.spec.address}')
+    else
+        # the mgmt-ipv4 of the node in the containerlab topology
+        address=$(awk -v node="${node}:" '$1 == node {found = 1} found && $1 == "mgmt-ipv4:" {print $2; exit}' "${CLAB_TOPOLOGY}")
+    fi
+    if [ -z "${address}" ]; then
+        fail "no management address found for ${node}."
+    fi
+    sed_args+=(-e "s/__${node}_addr__/${address}/g")
+done
+sed "${sed_args[@]}" configs/control-panel/index.tmpl.html >"${RENDERED}/index.html"
+kubectl -n "${LAB_NS}" create configmap control-panel --dry-run=client -o yaml \
+    --from-file=index.html="${RENDERED}/index.html" \
+    --from-file=nginx.conf=configs/control-panel/nginx.conf |
+    kubectl apply -f - | indent_out
+# Earlier versions of the lab ran the control panel as a single pod.
+kubectl -n "${LAB_NS}" delete --ignore-not-found \
+    pod/control-panel configmap/control-panel-index-html configmap/control-panel-nginx-conf | indent_out
+kubectl apply -f manifests/control-panel.yaml | indent_out
+# Pick up a changed page.
+kubectl -n "${LAB_NS}" rollout restart deployment/control-panel | indent_out
 
-    # Replace markers in the template and output to index.html
-    sed -e "s/__leaf1_addr__/$leaf1_addr/g" \
-        -e "s/__leaf2_addr__/$leaf2_addr/g" \
-        -e "s/__leaf3_addr__/$leaf3_addr/g" \
-        -e "s/__leaf4_addr__/$leaf4_addr/g" \
-        -e "s/__spine1_addr__/$spine1_addr/g" \
-        -e "s/__spine2_addr__/$spine2_addr/g" \
-        ./configs/servers/webui/index.tmpl.html \
-        > ./configs/servers/webui/index.html
+# --- done ------------------------------------------------------------------------
+
+step "Waiting for Prometheus, Loki, Grafana and the control panel"
+for deployment in prometheus loki grafana control-panel; do
+    kubectl -n "${LAB_NS}" rollout status "deployment/${deployment}" --timeout=600s | indent_out
+done
+
+url=${EDA_URL:-https://<address of EDA>}
+echo
+step "The lab is deployed"
+cat <<EOF
+    Grafana        ${url}/core/httpproxy/v1/grafana/d/eda-telemetry
+    Prometheus     ${url}/core/httpproxy/v1/prometheus/query
+    Control panel  ${url}/core/httpproxy/v1/control-panel/
+EOF
+if [ "${VARIANT}" = clab ]; then
+    echo
+    step "Next: deploy the fabric with containerlab and hand it to EDA"
+    cat <<EOF
+    containerlab deploy -t ${CLAB_TOPOLOGY}
+    clab-connector integrate \\
+        --topology-data clab-eda-st/topology-data.json \\
+        --eda-url https://${eda_api} \\
+        --namespace ${LAB_NS} \\
+        --skip-edge-intfs
+EOF
 fi
+cat <<EOF
 
-kubectl create configmap control-panel-index-html \
---from-file=index.html=./configs/servers/webui/index.html \
--n ${ST_STACK_NS} --dry-run=client -o yaml | kubectl apply -f - | indent_out
-
-kubectl apply -f ./manifests/cx/controlpanel.yaml | indent_out
-
-
-echo -e "${GREEN}--> Waiting for Grafana deployment to be available...${RESET}"
-kubectl -n ${ST_STACK_NS} wait --for=condition=available deployment/grafana --timeout=300s | indent_out
-
-# Show connection details
-echo ""
-echo -e "${GREEN}--> Access Grafana: ${EDA_URL}/core/httpproxy/v1/grafana/d/Telemetry_Playground/${RESET}"
-echo -e "${GREEN}--> Access Prometheus: ${EDA_URL}/core/httpproxy/v1/prometheus/query${RESET}"
-echo -e "${GREEN}--> Access Control Panel: ${EDA_URL}/core/httpproxy/v1/control-panel/${RESET}"
+    Start the traffic with ./traffic.sh start, then try the scenarios of
+    ./scenario.sh. Remove the lab with ./destroy.sh.
+EOF

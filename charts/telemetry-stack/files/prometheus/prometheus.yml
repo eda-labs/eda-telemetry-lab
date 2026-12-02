@@ -1,13 +1,20 @@
+# Prometheus scrapes the Prometheus exporter app of EDA through the EDA API.
+# manifests/common/0020_prom_exporters.yaml defines what the exporter serves.
 global:
   scrape_interval: 5s
+  evaluation_interval: 5s
+
+rule_files:
+  - /etc/prometheus/rules.yml
 
 scrape_configs:
-
-  - job_name: 'eda-exporter'
-    scrape_interval: 5s
+  # Keep this the only scrape of the exporter: it answers one scrape at a
+  # time, and two that overlap each get a part of the metrics.
+  - job_name: eda-exporter
     static_configs:
-      - targets: ['eda-api.eda-system.svc']
+      - targets: ["eda-api.eda-system.svc"]
     metrics_path: /core/httpproxy/v1/prometheus-exporter/metrics
     scheme: https
     tls_config:
+      # The EDA API presents a certificate of the EDA internal CA.
       insecure_skip_verify: true

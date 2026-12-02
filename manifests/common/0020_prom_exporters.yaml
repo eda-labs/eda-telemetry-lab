@@ -1,77 +1,41 @@
-apiVersion: prom.eda.nokia.com/v1alpha1
-kind: Export
-metadata:
-  name: apps
-  namespace: eda-system
-spec:
-  exports:
-    - path: .namespace.node.srl.system.app-management.application
-      metricName:
-        regex: namespace_(.+)
-        replacement: $1
+# Metrics that the EDA Prometheus exporter app serves to Prometheus.
+#
+# Every Export names one table of the EDA state database:
+#   .namespace.node.srl...      state that EDA streams from the switches over gNMI
+#   .namespace.resources.cr...  status of EDA resources, such as a Fabric
+#   .namespace.alarms...        alarms raised by EDA
+#
+# Prometheus only stores numbers, so an export
+#   - lists the numeric fields to expose (fields),
+#   - turns states into numbers, such as up into 1 (mappings),
+#   - attaches text as labels, such as a port description (labels.dynamic),
+#   - shortens the metric names (metricName): node_srl_... for switch state,
+#     eda_... for EDA resources and alarms. Counters end in _total, which is
+#     what Prometheus expects of a metric that rate() is applied to.
+#
+# What to know when you add an export:
+#   - Exports are read from the eda-system namespace only. The where clause
+#     keeps them to the namespace of this lab.
+#   - A table can be exported once across all Export resources.
+#   - Mappings match whole values. A value without a mapping is not exported,
+#     so list every state you want to see.
+#   - Keep an export to the rows that you need. The exporter reads a table on
+#     every scrape, and when a table has more than about 30 rows per switch,
+#     the rows of some switches go missing in some scrapes. That is why the
+#     exports of the port tables below leave out the unused ports.
+#   - For the same reason, take dynamic labels from small tables only: the
+#     exporter reads the table of a label without the where clause.
+#   - Let Prometheus be the only client of the exporter: two scrapes at the
+#     same time each get a part of the metrics.
+#
+# Try a path with edactl before exporting it:
+#   edactl query '.namespace.node.srl.interface where (.namespace.name = "eda-telemetry")'
 
----
-apiVersion: prom.eda.nokia.com/v1alpha1
-kind: Export
-metadata:
-  name: bgp-stats
-  namespace: eda-system
-spec:
-  exports:
-    - path: .namespace.node.srl.network-instance.protocols.bgp.statistics
-      metricName:
-        regex: namespace_(.+)
-        replacement: $1
-
----
-apiVersion: prom.eda.nokia.com/v1alpha1
-kind: Export
-metadata:
-  name: cpu
-  namespace: eda-system
-spec:
-  exports:
-    - path: .namespace.node.srl.platform.control.cpu.total
-      metricName:
-        regex: namespace_(.+)
-        replacement: $1
-
----
-apiVersion: prom.eda.nokia.com/v1alpha1
-kind: Export
-metadata:
-  name: default-bgp-group-status
-  namespace: eda-system
-spec:
-  exports:
-    - path: >-
-        .namespace.resources.cr.protocols_eda_nokia_com.v2.defaultbgpgroup
-      fields:
-        - status.operationalState
-        - status.numPeers
-        - status.numPeersOperDown
-      metricName:
-        regex: namespace_(.+)
-        replacement: $1
-
----
-apiVersion: prom.eda.nokia.com/v1alpha1
-kind: Export
-metadata:
-  name: default-router-status
-  namespace: eda-system
-spec:
-  exports:
-    - path: >-
-        .namespace.resources.cr.routing_eda_nokia_com.v1.defaultrouter
-      fields:
-        - status.health
-        - status.operationalState
-      metricName:
-        regex: namespace_(.+)
-        replacement: $1
-
----
+# --- Switch state: ports ---------------------------------------------------------
+# node_srl_interface_{admin_state,oper_state,mtu} of the ports and LAGs that EDA
+# manages, which are the configured ones: a port or LAG that carries traffic by
+# itself has an MTU, and a member of a LAG has the description that EDA gives
+# it. The unused ports have neither.
 apiVersion: prom.eda.nokia.com/v1alpha1
 kind: Export
 metadata:
@@ -80,13 +44,16 @@ metadata:
 spec:
   exports:
     - path: .namespace.node.srl.interface
+      where: '.namespace.name = "eda-telemetry" and name != "mgmt0" and (description != "" or mtu > 0)'
+      fields:
+        - admin-state
+        - oper-state
+        - mtu
       mappings:
-        # admin state mappings
         - source: enable
           destination: "1"
         - source: disable
           destination: "0"
-        # oper state mappings
         - source: up
           destination: "1"
         - source: down
@@ -94,8 +61,9 @@ spec:
       metricName:
         regex: namespace_(.+)
         replacement: $1
-
 ---
+# node_srl_interface_traffic_rate_{in,out}_bps, measured by SR Linux. Only the
+# ports that are up have a rate.
 apiVersion: prom.eda.nokia.com/v1alpha1
 kind: Export
 metadata:
@@ -104,24 +72,249 @@ metadata:
 spec:
   exports:
     - path: .namespace.node.srl.interface.traffic-rate
+      where: '.namespace.name = "eda-telemetry" and in-bps >= 0'
+      fields:
+        - in-bps
+        - out-bps
       metricName:
         regex: namespace_(.+)
         replacement: $1
-
 ---
+# node_srl_interface_statistics_..._total: packet, error and discard counters
+# of the ports that have seen packets.
 apiVersion: prom.eda.nokia.com/v1alpha1
 kind: Export
 metadata:
-  name: memory
+  name: interface-statistics
   namespace: eda-system
 spec:
   exports:
-    - path: .namespace.node.srl.platform.control.memory
+    - path: .namespace.node.srl.interface.statistics
+      where: '.namespace.name = "eda-telemetry" and (in-packets > 0 or out-packets > 0)'
+      fields:
+        - in-octets
+        - out-octets
+        - in-packets
+        - out-packets
+        - in-error-packets
+        - out-error-packets
+        - in-discarded-packets
+        - out-discarded-packets
+        - carrier-transitions
+      metricName:
+        regex: namespace_(.+)
+        replacement: ${1}_total
+---
+# node_srl_interface_lag_member_oper_state: the member ports of each LAG
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: lag-member
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.interface.lag.member
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - oper-state
+      mappings:
+        - source: up
+          destination: "1"
+        - source: down
+          destination: "0"
       metricName:
         regex: namespace_(.+)
         replacement: $1
-
 ---
+# node_srl_system_lldp_interface_neighbor_chassis_id_type: 1 for every LLDP
+# neighbor of a port, with its name and port as labels. The servers do not
+# send LLDP, so these are the neighbors on the inter-switch links.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: lldp-neighbor
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.system.lldp.interface.neighbor
+      where: '.namespace.name = "eda-telemetry" and .namespace.node.srl.system.lldp.interface.name != "mgmt0"'
+      fields:
+        - chassis-id-type
+      mappings:
+        - source: MAC_ADDRESS
+          destination: "1"
+        - source: NETWORK_ADDRESS
+          destination: "1"
+        - source: INTERFACE_NAME
+          destination: "1"
+        - source: LOCAL
+          destination: "1"
+      labels:
+        dynamic:
+          - path: .namespace.node.srl.system.lldp.interface.neighbor
+            field: system-name
+          - path: .namespace.node.srl.system.lldp.interface.neighbor
+            field: port-id
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_interface_subinterface_oper_state
+# A subinterface is one VLAN of a port. EDA sets its description to the
+# bridge domain that the VLAN belongs to.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: subinterface
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.interface.subinterface
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - oper-state
+      mappings:
+        - source: up
+          destination: "1"
+        - source: down
+          destination: "0"
+      labels:
+        dynamic:
+          - path: .namespace.node.srl.interface.subinterface
+            field: description
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_interface_subinterface_statistics_..._total: traffic per VLAN of a port
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: subinterface-statistics
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.interface.subinterface.statistics
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - in-octets
+        - out-octets
+        - in-packets
+        - out-packets
+        - in-discarded-packets
+        - out-discarded-packets
+      metricName:
+        regex: namespace_(.+)
+        replacement: ${1}_total
+---
+# --- Switch state: BGP -----------------------------------------------------------
+# node_srl_network_instance_protocols_bgp_statistics_...: peers and routes per network instance
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: bgp-stats
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.network-instance.protocols.bgp.statistics
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - up-peers
+        - total-peers
+        - disabled-peers
+        - dynamic-peers
+        - total-paths
+        - total-prefixes
+        - total-received-routes
+        - total-active-routes
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_network_instance_protocols_bgp_{autonomous_system,oper_state}: the AS number that EDA allocated to the switch
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: bgp
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.network-instance.protocols.bgp
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - autonomous-system
+        - oper-state
+      mappings:
+        - source: up
+          destination: "1"
+        - source: down
+          destination: "0"
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_network_instance_protocols_bgp_neighbor_{session_state,peer_as}
+# One series per BGP session; session_state 6 is established. The underlay
+# sessions are dynamic, so a switch only lists the ones that are up: see
+# default-bgp-peer-status below for the sessions that EDA expects.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: bgp-neighbor
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.network-instance.protocols.bgp.neighbor
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - session-state
+        - peer-as
+      mappings:
+        - source: idle
+          destination: "1"
+        - source: connect
+          destination: "2"
+        - source: active
+          destination: "3"
+        - source: opensent
+          destination: "4"
+        - source: openconfirm
+          destination: "5"
+        - source: established
+          destination: "6"
+      labels:
+        dynamic:
+          - path: .namespace.node.srl.network-instance.protocols.bgp.neighbor
+            field: peer-group
+          - path: .namespace.node.srl.network-instance.protocols.bgp.neighbor
+            field: peer-router-id
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_network_instance_protocols_bgp_neighbor_afi_safi_...: routes per session and address family
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: bgp-neighbor-afi-safi
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.network-instance.protocols.bgp.neighbor.afi-safi
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - received-routes
+        - active-routes
+        - sent-routes
+        - rejected-routes
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# --- Switch state: network instances, routes and the EVPN overlay ----------------
+# node_srl_network_instance_oper_state, with the type (default, ip-vrf,
+# mac-vrf) and the router ID as labels. The router ID of the default network
+# instance is the system address of the switch, which is also its VTEP.
 apiVersion: prom.eda.nokia.com/v1alpha1
 kind: Export
 metadata:
@@ -130,16 +323,25 @@ metadata:
 spec:
   exports:
     - path: .namespace.node.srl.network-instance
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - oper-state
       mappings:
-        - destination: "1"
-          source: up
-        - destination: "0"
-          source: down
+        - source: up
+          destination: "1"
+        - source: down
+          destination: "0"
+      labels:
+        dynamic:
+          - path: .namespace.node.srl.network-instance
+            field: type
+          - path: .namespace.node.srl.network-instance
+            field: router-id
       metricName:
         regex: namespace_(.+)
         replacement: $1
-
 ---
+# node_srl_network_instance_route_table_ipv4_unicast_statistics_...
 apiVersion: prom.eda.nokia.com/v1alpha1
 kind: Export
 metadata:
@@ -148,11 +350,229 @@ metadata:
 spec:
   exports:
     - path: .namespace.node.srl.network-instance.route-table.ipv4-unicast.statistics
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - active-routes
+        - active-routes-with-ecmp
+        - total-routes
+        - fib-failed-routes
       metricName:
         regex: namespace_(.+)
         replacement: $1
-
 ---
+# node_srl_network_instance_bridge_table_mac_table_mac_type: one series per
+# MAC address of a MAC-VRF, with where it points to as a label.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: mac-table
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.network-instance.bridge-table.mac-table.mac
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - type
+      mappings:
+        - source: learnt
+          destination: "1"
+        - source: evpn
+          destination: "2"
+        - source: evpn-static
+          destination: "3"
+        - source: static
+          destination: "4"
+        - source: irb-interface
+          destination: "5"
+        - source: irb-interface-anycast
+          destination: "6"
+        - source: duplicate
+          destination: "7"
+      labels:
+        dynamic:
+          - path: .namespace.node.srl.network-instance.bridge-table.mac-table.mac
+            field: destination
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_network_instance_bridge_table_statistics_mac_type_active_entries:
+# MAC addresses per MAC-VRF and type, for the types that have any.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: mac-statistics
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.network-instance.bridge-table.statistics.mac-type
+      where: '.namespace.name = "eda-telemetry" and active-entries > 0'
+      fields:
+        - active-entries
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_network_instance_protocols_bgp_evpn_bgp_instance_{oper_state,evi}
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: evpn-instance
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.network-instance.protocols.bgp-evpn.bgp-instance
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - oper-state
+        - evi
+      mappings:
+        - source: up
+          destination: "1"
+        - source: down
+          destination: "0"
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_system_network_instance_protocols_evpn_ethernet_segments_bgp_instance_ethernet_segment_oper_state
+# The ethernet segments of the multihomed servers.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: ethernet-segment
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.system.network-instance.protocols.evpn.ethernet-segments.bgp-instance.ethernet-segment
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - oper-state
+      mappings:
+        - source: up
+          destination: "1"
+        - source: down
+          destination: "0"
+      labels:
+        dynamic:
+          - path: .namespace.node.srl.system.network-instance.protocols.evpn.ethernet-segments.bgp-instance.ethernet-segment
+            field: esi
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_tunnel_vxlan_tunnel_vtep_statistics_..._total: VXLAN traffic per
+# remote VTEP. SR Linux counts it because of the configlet in
+# 0027_vxlan-statistics.yaml, and updates the counters every 10 seconds.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: vxlan-vtep-statistics
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.tunnel.vxlan-tunnel.vtep.statistics
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - in-octets
+        - out-octets
+        - in-packets
+        - out-packets
+      metricName:
+        regex: namespace_(.+)
+        replacement: ${1}_total
+---
+# --- Switch state: platform ------------------------------------------------------
+# node_srl_platform_control_cpu_total_{instant,average_1,average_5}: all cores together
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: cpu
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.platform.control.cpu.total
+      where: '.namespace.name = "eda-telemetry" and .namespace.node.srl.platform.control.cpu.index = "all"'
+      fields:
+        - instant
+        - average-1
+        - average-5
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_platform_control_memory_{utilization,physical,free,reserved}
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: memory
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.platform.control.memory
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - utilization
+        - physical
+        - free
+        - reserved
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_system_information_up_time_counter: uptime in nanoseconds, with the
+# software release and the chassis type as labels.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: system-information
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.system.information
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - up-time-counter
+      labels:
+        dynamic:
+          - path: .namespace.node.srl.system.information
+            field: version
+            regex: (v[0-9.]+).*
+            replacement: $1
+          - path: .namespace.node.srl.platform.chassis
+            field: type
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# node_srl_system_app_management_application_state: one series per SR Linux
+# application that should run but does not. 1 starting, 2 stopped, 3 error.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: apps
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.node.srl.system.app-management.application
+      where: '.namespace.name = "eda-telemetry" and state != "running" and state != "waiting-for-config"'
+      fields:
+        - state
+      mappings:
+        - source: starting
+          destination: "1"
+        - source: stopped
+          destination: "2"
+        - source: error
+          destination: "3"
+      metricName:
+        regex: namespace_(.+)
+        replacement: $1
+---
+# --- EDA: fabric, inter-switch links and nodes -----------------------------------
+# eda_fabric_status_{health,operationalState}
+# EDA derives the health score of a fabric from its inter-switch links and
+# routers. operationalState: 1 up, 0 down, 2 degraded, 3 unknown.
 apiVersion: prom.eda.nokia.com/v1alpha1
 kind: Export
 metadata:
@@ -160,43 +580,11 @@ metadata:
   namespace: eda-system
 spec:
   exports:
-    - path: >-
-        .namespace.resources.cr.fabrics_eda_nokia_com.v1.fabric
+    - path: .namespace.resources.cr.fabrics_eda_nokia_com.v1.fabric
+      where: '.namespace.name = "eda-telemetry"'
       fields:
         - status.health
         - status.operationalState
-      metricName:
-        regex: namespace_(.+)
-        replacement: $1
-      mappings:
-        - source: Up
-          destination: "1"
-        - source: Down
-          destination: "0"
-        - source: Degraded
-          destination: "2"
-        - source: up
-          destination: "1"
-        - source: down
-          destination: "0"
-        - source: degraded
-          destination: "2"
-
----
-apiVersion: prom.eda.nokia.com/v1alpha1
-kind: Export
-metadata:
-  name: vnet-status
-  namespace: eda-system
-spec:
-  exports:
-    - path: >-
-        .namespace.resources.cr.services_eda_nokia_com.v2.virtualnetwork
-      fields:
-        - status.operationalState
-      metricName:
-        regex: namespace_(.+)
-        replacement: $1
       mappings:
         - source: Up
           destination: "1"
@@ -206,11 +594,314 @@ spec:
           destination: "2"
         - source: Unknown
           destination: "3"
-        - source: up
+      metricName:
+        regex: namespace_resources_cr_[a-z]+_eda_nokia_com_v[0-9a-z]+_(.+)
+        replacement: eda_$1
+---
+# eda_isl_status_{health,operationalState}: one per inter-switch link
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: isl-status
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.resources.cr.fabrics_eda_nokia_com.v1.isl
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - status.health
+        - status.operationalState
+      mappings:
+        - source: Up
           destination: "1"
-        - source: down
+        - source: Down
           destination: "0"
-        - source: degraded
+        - source: Degraded
           destination: "2"
-        - source: unknown
+        - source: Unknown
           destination: "3"
+      metricName:
+        regex: namespace_resources_cr_[a-z]+_eda_nokia_com_v[0-9a-z]+_(.+)
+        replacement: eda_$1
+---
+# eda_defaultrouter_status_{health,operationalState}: the default network instance of each switch
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: default-router-status
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.resources.cr.routing_eda_nokia_com.v1.defaultrouter
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - status.health
+        - status.operationalState
+      mappings:
+        - source: Up
+          destination: "1"
+        - source: Down
+          destination: "0"
+        - source: Degraded
+          destination: "2"
+        - source: Unknown
+          destination: "3"
+      metricName:
+        regex: namespace_resources_cr_[a-z]+_eda_nokia_com_v[0-9a-z]+_(.+)
+        replacement: eda_$1
+---
+# eda_defaultbgpgroup_status_{numPeers,numPeersOperDown}
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: default-bgp-group-status
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.resources.cr.protocols_eda_nokia_com.v2.defaultbgpgroup
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - status.numPeers
+        - status.numPeersOperDown
+      metricName:
+        regex: namespace_resources_cr_[a-z]+_eda_nokia_com_v[0-9a-z]+_(.+)
+        replacement: eda_$1
+---
+# eda_defaultbgppeer_status_{health,sessionState,operationalState}: one per BGP
+# session that the fabric needs, also while it is down. sessionState: 1
+# established, 0 not established.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: default-bgp-peer-status
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.resources.cr.protocols_eda_nokia_com.v2.defaultbgppeer
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - status.health
+        - status.sessionState
+        - status.operationalState
+      mappings:
+        - source: Established
+          destination: "1"
+        - source: NotEstablished
+          destination: "0"
+        - source: Up
+          destination: "1"
+        - source: Down
+          destination: "0"
+        - source: Degraded
+          destination: "2"
+        - source: Unknown
+          destination: "3"
+      metricName:
+        regex: namespace_resources_cr_[a-z]+_eda_nokia_com_v[0-9a-z]+_(.+)
+        replacement: eda_$1
+---
+# eda_toponode_status_node_state: what EDA does with a switch.
+# 1 in sync, 2 committing, 3 pushing the configuration again, 4 waiting for
+# the first configuration, 0 not reachable.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: toponode-status
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.resources.cr.core_eda_nokia_com.v1.toponode
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - status.node-state
+      mappings:
+        - source: Synced
+          destination: "1"
+        - source: Committing
+          destination: "2"
+        - source: RetryingCommit
+          destination: "3"
+        - source: WaitingForInitialCfg
+          destination: "4"
+        - source: TryingToConnect
+          destination: "0"
+        - source: NoIpAddress
+          destination: "0"
+      metricName:
+        regex: namespace_resources_cr_[a-z]+_eda_nokia_com_v[0-9a-z]+_(.+)
+        replacement: eda_$1
+---
+# eda_interface_status_operationalState: the Interface resources. A LAG is
+# one resource across the switches it spans.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: interface-status
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.resources.cr.interfaces_eda_nokia_com.v1.interface
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - status.operationalState
+      mappings:
+        - source: Up
+          destination: "1"
+        - source: Down
+          destination: "0"
+        - source: Degraded
+          destination: "2"
+        - source: Unknown
+          destination: "3"
+      metricName:
+        regex: namespace_resources_cr_[a-z]+_eda_nokia_com_v[0-9a-z]+_(.+)
+        replacement: eda_$1
+---
+# --- EDA: virtual networks -------------------------------------------------------
+# eda_virtualnetwork_status_...: state of a virtual network and how many of
+# its subinterfaces and IRB interfaces are down.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: vnet-status
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.resources.cr.services_eda_nokia_com.v2.virtualnetwork
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - status.operationalState
+        - status.numNodes
+        - status.numSubinterfaces
+        - status.numSubinterfacesOperDown
+        - status.numIRBInterfaces
+        - status.numIRBInterfacesOperDown
+      mappings:
+        - source: Up
+          destination: "1"
+        - source: Down
+          destination: "0"
+        - source: Degraded
+          destination: "2"
+        - source: Unknown
+          destination: "3"
+      metricName:
+        regex: namespace_resources_cr_[a-z]+_eda_nokia_com_v[0-9a-z]+_(.+)
+        replacement: eda_$1
+---
+# eda_bridgedomain_status_...: the bridge domains (MAC-VRFs), with the EVI
+# and VNI that EDA allocated from its pools.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: bridge-domain-status
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.resources.cr.services_eda_nokia_com.v2.bridgedomain
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - status.operationalState
+        - status.numNodes
+        - status.numSubinterfaces
+        - status.numSubinterfacesOperDown
+        - status.evi
+        - status.vni
+      mappings:
+        - source: Up
+          destination: "1"
+        - source: Down
+          destination: "0"
+        - source: Degraded
+          destination: "2"
+        - source: Unknown
+          destination: "3"
+      metricName:
+        regex: namespace_resources_cr_[a-z]+_eda_nokia_com_v[0-9a-z]+_(.+)
+        replacement: eda_$1
+---
+# eda_router_status_...: the routers (IP-VRFs)
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: router-status
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.resources.cr.services_eda_nokia_com.v2.router
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - status.operationalState
+        - status.numNodes
+        - status.evi
+        - status.vni
+      mappings:
+        - source: Up
+          destination: "1"
+        - source: Down
+          destination: "0"
+        - source: Degraded
+          destination: "2"
+        - source: Unknown
+          destination: "3"
+      metricName:
+        regex: namespace_resources_cr_[a-z]+_eda_nokia_com_v[0-9a-z]+_(.+)
+        replacement: eda_$1
+---
+# --- EDA: alarms and deviations --------------------------------------------------
+# eda_alarm_severity: one series per active alarm, 4 critical, 3 major,
+# 2 minor, 1 warning, with the alarm type and the resource it is about as labels.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: alarms
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.alarms.v1.current-alarm
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - severity
+      mappings:
+        - source: critical
+          destination: "4"
+        - source: major
+          destination: "3"
+        - source: minor
+          destination: "2"
+        - source: warning
+          destination: "1"
+      labels:
+        dynamic:
+          - path: .namespace.alarms.v1.current-alarm
+            field: type
+          - path: .namespace.alarms.v1.current-alarm
+            field: kind
+          - path: .namespace.alarms.v1.current-alarm
+            field: resource
+      metricName:
+        regex: namespace_alarms_v1_current_alarm_(.+)
+        replacement: eda_alarm_$1
+---
+# eda_deviation_spec_operation: one series per deviation, configuration on a
+# switch that differs from what EDA intends. 1 the switch runs something else,
+# 2 the switch lacks it. The name of a deviation starts with the switch.
+apiVersion: prom.eda.nokia.com/v1alpha1
+kind: Export
+metadata:
+  name: deviations
+  namespace: eda-system
+spec:
+  exports:
+    - path: .namespace.resources.cr.core_eda_nokia_com.v1.deviation
+      where: '.namespace.name = "eda-telemetry"'
+      fields:
+        - spec.operation
+      mappings:
+        - source: create
+          destination: "1"
+        - source: delete
+          destination: "2"
+      metricName:
+        regex: namespace_resources_cr_[a-z]+_eda_nokia_com_v[0-9a-z]+_(.+)
+        replacement: eda_$1

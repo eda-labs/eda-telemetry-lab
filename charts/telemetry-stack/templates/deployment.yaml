@@ -15,8 +15,8 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/prometheus-config: {{ .Files.Get "files/prometheus/prometheus.yml" | sha256sum }}
-        checksum/prometheus-web-config: {{ .Files.Get "files/prometheus/web-config.yml" | sha256sum }}
+        # restart the pod when its configuration changes
+        checksum/config: {{ (.Files.Glob "files/prometheus/*").AsConfig | sha256sum }}
       labels:
         app: prometheus
     spec:
@@ -26,7 +26,7 @@ spec:
         runAsNonRoot: true
       containers:
         - name: prometheus
-          image: quay.io/prometheus/prometheus:v3.11.3
+          image: quay.io/prometheus/prometheus:v3.16.0
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           args:
             - --config.file=/etc/prometheus/prometheus.yml
@@ -34,6 +34,11 @@ spec:
             - --storage.tsdb.path=/prometheus
             - --storage.tsdb.retention.time=7d
             - --storage.tsdb.retention.size=2GB
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9090
+            periodSeconds: 5
           volumeMounts:
             - name: config
               mountPath: /etc/prometheus
@@ -81,9 +86,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/grafana-datasource: {{ .Files.Get "files/grafana/datasource.yml" | sha256sum }}
-        checksum/grafana-dashboards: {{ .Files.Get "files/grafana/dashboards.yml" | sha256sum }}
-        checksum/grafana-st-dashboard: {{ .Files.Get "files/grafana/dashboards/st.json" | sha256sum }}
+        checksum/config: {{ (.Files.Glob "files/grafana/**").AsConfig | sha256sum }}
       labels:
         app: grafana
     spec:
@@ -93,7 +96,7 @@ spec:
         runAsGroup: 472
       containers:
         - name: grafana
-          image: grafana/grafana:13.0.1
+          image: grafana/grafana:13.3.1
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           env:
             {{- if .Values.https_proxy }}
@@ -121,27 +124,35 @@ spec:
             - name: GF_SECURITY_CONTENT_SECURITY_POLICY
               value: "true"
             - name: GF_SECURITY_CONTENT_SECURITY_POLICY_TEMPLATE
-              value: "script-src 'self' 'unsafe-eval' 'unsafe-inline' 'strict-dynamic' $NONCE;object-src 'none';font-src 'self' data:;style-src 'self' 'unsafe-inline' blob:;img-src * data:;base-uri 'self';connect-src 'self' grafana.com https://raw.githubusercontent.com ws://$ROOT_PATH wss://$ROOT_PATH;manifest-src 'self';media-src 'none';form-action 'self' $FORM_ACTION_ADDITIONAL_HOSTS;"
+              value: "script-src 'self' 'unsafe-eval' 'unsafe-inline' 'strict-dynamic' $NONCE;object-src 'none';font-src 'self' data:;style-src 'self' 'unsafe-inline' blob:;img-src * data:;base-uri 'self';connect-src 'self' grafana.com ws://$ROOT_PATH wss://$ROOT_PATH;manifest-src 'self';media-src 'none';form-action 'self' $FORM_ACTION_ADDITIONAL_HOSTS;"
             # - name: GF_SERVER_SERVE_FROM_SUB_PATH
             #   value: "true"
+          # ready once the plugins are installed and the dashboard is provisioned
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            periodSeconds: 5
           volumeMounts:
-            - name: grafana-config
+            - name: grafana-provisioning
               mountPath: /etc/grafana/provisioning/datasources/datasource.yml
               subPath: datasource.yml
-            - name: grafana-config
+            - name: grafana-provisioning
               mountPath: /etc/grafana/provisioning/dashboards/dashboards.yml
               subPath: dashboards.yml
-            - name: grafana-config
-              mountPath: /var/lib/grafana/dashboards/st.json
-              subPath: st.json
+            - name: grafana-dashboards
+              mountPath: /etc/grafana/dashboards
             {{- if .Values.grafana.persistence.enabled }}
             - name: grafana-storage
               mountPath: /var/lib/grafana
             {{- end }}
       volumes:
-        - name: grafana-config
+        - name: grafana-provisioning
           configMap:
-            name: grafana-datasource
+            name: grafana-provisioning
+        - name: grafana-dashboards
+          configMap:
+            name: grafana-dashboards
         {{- if .Values.grafana.persistence.enabled }}
         - name: grafana-storage
           persistentVolumeClaim:
@@ -174,15 +185,22 @@ spec:
       app: loki
   template:
     metadata:
+      annotations:
+        checksum/config: {{ (.Files.Glob "files/loki/*").AsConfig | sha256sum }}
       labels:
         app: loki
     spec:
       containers:
         - name: loki
-          image: grafana/loki:3.7.1
+          image: grafana/loki:3.7.10
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           args:
             - --config.file=/etc/loki/loki-config.yml
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 3100
+            periodSeconds: 5
           volumeMounts:
             - name: loki-config
               mountPath: /etc/loki
@@ -217,18 +235,25 @@ spec:
       app: alloy
   template:
     metadata:
+      annotations:
+        checksum/config: {{ (.Files.Glob "files/alloy/*").AsConfig | sha256sum }}
       labels:
         app: alloy
     spec:
       containers:
         - name: alloy
-          image: grafana/alloy:v1.16.0
+          image: grafana/alloy:v1.22.0
           imagePullPolicy: {{ .Values.imagePullPolicy }}
           args:
             - run
             - --server.http.listen-addr=0.0.0.0:12345
             - --storage.path=/var/lib/alloy/data
             - /etc/alloy/config.alloy
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 12345
+            periodSeconds: 5
           volumeMounts:
             - name: alloy-config
               mountPath: /etc/alloy

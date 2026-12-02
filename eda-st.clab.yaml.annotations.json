@@ -1,0 +1,1665 @@
+{
+  "freeTextAnnotations": [
+    {
+      "id": "addr-spine1",
+      "text": "7220 IXR-D3L",
+      "position": {
+        "x": 237,
+        "y": -42
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "monospace",
+      "backgroundColor": "transparent",
+      "groupId": "fabric"
+    },
+    {
+      "id": "addr-spine2",
+      "text": "7220 IXR-D3L",
+      "position": {
+        "x": 737,
+        "y": -42
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "monospace",
+      "backgroundColor": "transparent",
+      "groupId": "fabric"
+    },
+    {
+      "id": "addr-leaf1",
+      "text": "7220\nIXR-D2L",
+      "position": {
+        "x": 70,
+        "y": 306
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "monospace",
+      "backgroundColor": "transparent",
+      "groupId": "fabric"
+    },
+    {
+      "id": "addr-server1",
+      "text": "VLAN 1001 10.10.10.1/24\nVLAN 201  10.20.1.1/24",
+      "position": {
+        "x": -62,
+        "y": 592
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "monospace",
+      "backgroundColor": "transparent",
+      "groupId": "fabric"
+    },
+    {
+      "id": "addr-leaf2",
+      "text": "7220\nIXR-D2L",
+      "position": {
+        "x": 410,
+        "y": 306
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "monospace",
+      "backgroundColor": "transparent",
+      "groupId": "fabric"
+    },
+    {
+      "id": "addr-server2",
+      "text": "VLAN 1001 10.10.10.2/24\nVLAN 202  10.20.2.2/24",
+      "position": {
+        "x": 278,
+        "y": 592
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "monospace",
+      "backgroundColor": "transparent",
+      "groupId": "fabric"
+    },
+    {
+      "id": "addr-leaf3",
+      "text": "7220\nIXR-D2L",
+      "position": {
+        "x": 750,
+        "y": 306
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "monospace",
+      "backgroundColor": "transparent",
+      "groupId": "fabric"
+    },
+    {
+      "id": "addr-server3",
+      "text": "VLAN 1001 10.10.10.3/24\nVLAN 201  10.20.1.3/24",
+      "position": {
+        "x": 618,
+        "y": 592
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "monospace",
+      "backgroundColor": "transparent",
+      "groupId": "fabric"
+    },
+    {
+      "id": "addr-leaf4",
+      "text": "7220\nIXR-D2L",
+      "position": {
+        "x": 1090,
+        "y": 306
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "monospace",
+      "backgroundColor": "transparent",
+      "groupId": "fabric"
+    },
+    {
+      "id": "addr-server4",
+      "text": "VLAN 1001 10.10.10.4/24\nVLAN 202  10.20.2.4/24",
+      "position": {
+        "x": 958,
+        "y": 592
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "monospace",
+      "backgroundColor": "transparent",
+      "groupId": "fabric"
+    },
+    {
+      "id": "services",
+      "text": "Every server has an LACP bond to two leaves (EVPN multihoming, all-active).\n**macvrf1001** bridges VLAN 1001 between all servers. **ipvrf2001** routes between VLAN 201 (server1, server3) and VLAN 202 (server2, server4).",
+      "position": {
+        "x": -126,
+        "y": 640
+      },
+      "fontSize": 12,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 1282,
+      "groupId": "fabric"
+    },
+    {
+      "id": "name-eda",
+      "text": "**EDA**\nintents and state",
+      "position": {
+        "x": 1340,
+        "y": -12
+      },
+      "fontSize": 12,
+      "fontColor": "#00a3d9",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "center",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 150,
+      "groupId": "stack"
+    },
+    {
+      "id": "name-kafka",
+      "text": "**Kafka**\nevent bus",
+      "position": {
+        "x": 1340,
+        "y": 118
+      },
+      "fontSize": 12,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "center",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 150,
+      "groupId": "stack"
+    },
+    {
+      "id": "name-alloy",
+      "text": "**Alloy**\nlog pipeline",
+      "position": {
+        "x": 1340,
+        "y": 248
+      },
+      "fontSize": 12,
+      "fontColor": "#e8830c",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "center",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 150,
+      "groupId": "stack"
+    },
+    {
+      "id": "name-prometheus",
+      "text": "**Prometheus**\nmetrics, alert rules",
+      "position": {
+        "x": 1570,
+        "y": -12
+      },
+      "fontSize": 12,
+      "fontColor": "#e6522c",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "center",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 150,
+      "groupId": "stack"
+    },
+    {
+      "id": "name-loki",
+      "text": "**Loki**\nlog store",
+      "position": {
+        "x": 1570,
+        "y": 248
+      },
+      "fontSize": 12,
+      "fontColor": "#c9a227",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "center",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 150,
+      "groupId": "stack"
+    },
+    {
+      "id": "name-grafana",
+      "text": "**Grafana**\ndashboard",
+      "position": {
+        "x": 1704,
+        "y": 118
+      },
+      "fontSize": 12,
+      "fontColor": "#f46800",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "center",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 150,
+      "groupId": "stack"
+    },
+    {
+      "id": "label-gnmi",
+      "text": "gNMI: config\nand state",
+      "position": {
+        "x": 1224,
+        "y": -25
+      },
+      "fontSize": 10,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "backgroundColor": "transparent"
+    },
+    {
+      "id": "label-syslog",
+      "text": "syslog",
+      "position": {
+        "x": 1238,
+        "y": 247
+      },
+      "fontSize": 10,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "backgroundColor": "transparent"
+    },
+    {
+      "id": "label-export",
+      "text": "metrics",
+      "position": {
+        "x": 1508,
+        "y": -13
+      },
+      "fontSize": 10,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "backgroundColor": "transparent"
+    },
+    {
+      "id": "label-kafka",
+      "text": "alarms,\ndeviations",
+      "position": {
+        "x": 1423,
+        "y": 56
+      },
+      "fontSize": 10,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "sans-serif",
+      "backgroundColor": "transparent"
+    },
+    {
+      "id": "caption-traffic-start",
+      "text": "four flows of 1.6 Mbit/s between the servers: two bridged in macvrf1001, two routed by ipvrf2001",
+      "position": {
+        "x": 1510,
+        "y": 387
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 346,
+      "groupId": "actions"
+    },
+    {
+      "id": "caption-traffic-stop",
+      "text": "the servers stop sending",
+      "position": {
+        "x": 1510,
+        "y": 436.4
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 346,
+      "groupId": "actions"
+    },
+    {
+      "id": "caption-fault-port",
+      "text": "EDA shuts the uplink to spine1: alarms, the fabric health drops, traffic moves to spine2",
+      "position": {
+        "x": 1510,
+        "y": 469.9
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 346,
+      "groupId": "actions"
+    },
+    {
+      "id": "caption-fault-drift",
+      "text": "a change behind the back of EDA, which reports the deviation",
+      "position": {
+        "x": 1510,
+        "y": 519.3
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 346,
+      "groupId": "actions"
+    },
+    {
+      "id": "caption-fault-bgp",
+      "text": "the sessions drop and come back: EDA raises and clears alarms",
+      "position": {
+        "x": 1510,
+        "y": 560.7
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 346,
+      "groupId": "actions"
+    },
+    {
+      "id": "caption-change-service",
+      "text": "EDA configures a new virtual network on VLAN 300 of all leaves, the servers send traffic over it",
+      "position": {
+        "x": 1510,
+        "y": 594.1
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 346,
+      "groupId": "actions"
+    },
+    {
+      "id": "caption-repair",
+      "text": "ports enabled, deviations rejected, macvrf300 removed, traffic at the normal rate",
+      "position": {
+        "x": 1510,
+        "y": 635.6
+      },
+      "fontSize": 11,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 346,
+      "groupId": "actions"
+    },
+    {
+      "id": "title",
+      "text": "## Nokia EDA telemetry lab",
+      "position": {
+        "x": -150,
+        "y": -198
+      },
+      "fontSize": 14,
+      "fontColor": "#00a3d9",
+      "fontWeight": "bold",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent"
+    },
+    {
+      "id": "subtitle",
+      "text": "EDA builds and runs a fabric of six SR Linux switches and exports what it knows: the state of the switches and of its own intents as **Prometheus** metrics, alarms and deviations over **Kafka**. The switches add their **syslog**.\n`./init.sh` deploys the telemetry stack and prints the address of **Grafana**.",
+      "position": {
+        "x": -150,
+        "y": -154
+      },
+      "fontSize": 12,
+      "fontColor": "#7c8796",
+      "fontWeight": "normal",
+      "fontStyle": "normal",
+      "textDecoration": "none",
+      "textAlign": "left",
+      "fontFamily": "inherit",
+      "backgroundColor": "transparent",
+      "width": 1200
+    }
+  ],
+  "freeShapeAnnotations": [
+    {
+      "id": "box-eda",
+      "shapeType": "rectangle",
+      "position": {
+        "x": 1340,
+        "y": -20
+      },
+      "width": 150,
+      "height": 62,
+      "fillColor": "#00a3d9",
+      "fillOpacity": 0.12,
+      "borderColor": "#00a3d9",
+      "borderWidth": 1.5,
+      "borderStyle": "solid",
+      "cornerRadius": 10,
+      "zIndex": 0,
+      "groupId": "stack"
+    },
+    {
+      "id": "box-kafka",
+      "shapeType": "rectangle",
+      "position": {
+        "x": 1340,
+        "y": 110
+      },
+      "width": 150,
+      "height": 62,
+      "fillColor": "#7c8796",
+      "fillOpacity": 0.12,
+      "borderColor": "#7c8796",
+      "borderWidth": 1.5,
+      "borderStyle": "solid",
+      "cornerRadius": 10,
+      "zIndex": 0,
+      "groupId": "stack"
+    },
+    {
+      "id": "box-alloy",
+      "shapeType": "rectangle",
+      "position": {
+        "x": 1340,
+        "y": 240
+      },
+      "width": 150,
+      "height": 62,
+      "fillColor": "#e8830c",
+      "fillOpacity": 0.12,
+      "borderColor": "#e8830c",
+      "borderWidth": 1.5,
+      "borderStyle": "solid",
+      "cornerRadius": 10,
+      "zIndex": 0,
+      "groupId": "stack"
+    },
+    {
+      "id": "box-prometheus",
+      "shapeType": "rectangle",
+      "position": {
+        "x": 1570,
+        "y": -20
+      },
+      "width": 150,
+      "height": 62,
+      "fillColor": "#e6522c",
+      "fillOpacity": 0.12,
+      "borderColor": "#e6522c",
+      "borderWidth": 1.5,
+      "borderStyle": "solid",
+      "cornerRadius": 10,
+      "zIndex": 0,
+      "groupId": "stack"
+    },
+    {
+      "id": "box-loki",
+      "shapeType": "rectangle",
+      "position": {
+        "x": 1570,
+        "y": 240
+      },
+      "width": 150,
+      "height": 62,
+      "fillColor": "#c9a227",
+      "fillOpacity": 0.12,
+      "borderColor": "#c9a227",
+      "borderWidth": 1.5,
+      "borderStyle": "solid",
+      "cornerRadius": 10,
+      "zIndex": 0,
+      "groupId": "stack"
+    },
+    {
+      "id": "box-grafana",
+      "shapeType": "rectangle",
+      "position": {
+        "x": 1704,
+        "y": 110
+      },
+      "width": 150,
+      "height": 62,
+      "fillColor": "#f46800",
+      "fillOpacity": 0.12,
+      "borderColor": "#f46800",
+      "borderWidth": 1.5,
+      "borderStyle": "solid",
+      "cornerRadius": 10,
+      "zIndex": 0,
+      "groupId": "stack"
+    },
+    {
+      "id": "flow-fabric-eda",
+      "shapeType": "line",
+      "position": {
+        "x": 1186,
+        "y": 11
+      },
+      "endPosition": {
+        "x": 1334,
+        "y": 11
+      },
+      "borderColor": "#7c8796",
+      "borderWidth": 2,
+      "borderStyle": "dashed",
+      "lineStartArrow": true,
+      "lineEndArrow": true,
+      "lineArrowSize": 8,
+      "zIndex": 1
+    },
+    {
+      "id": "flow-fabric-alloy",
+      "shapeType": "line",
+      "position": {
+        "x": 1186,
+        "y": 271
+      },
+      "endPosition": {
+        "x": 1334,
+        "y": 271
+      },
+      "borderColor": "#7c8796",
+      "borderWidth": 2,
+      "borderStyle": "dashed",
+      "lineEndArrow": true,
+      "lineArrowSize": 8,
+      "zIndex": 1
+    },
+    {
+      "id": "flow-eda-kafka",
+      "shapeType": "line",
+      "position": {
+        "x": 1415,
+        "y": 48
+      },
+      "endPosition": {
+        "x": 1415,
+        "y": 104
+      },
+      "borderColor": "#7c8796",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineEndArrow": true,
+      "lineArrowSize": 8,
+      "zIndex": 1
+    },
+    {
+      "id": "flow-kafka-alloy",
+      "shapeType": "line",
+      "position": {
+        "x": 1415,
+        "y": 178
+      },
+      "endPosition": {
+        "x": 1415,
+        "y": 234
+      },
+      "borderColor": "#7c8796",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineEndArrow": true,
+      "lineArrowSize": 8,
+      "zIndex": 1
+    },
+    {
+      "id": "flow-eda-prometheus",
+      "shapeType": "line",
+      "position": {
+        "x": 1496,
+        "y": 11
+      },
+      "endPosition": {
+        "x": 1564,
+        "y": 11
+      },
+      "borderColor": "#7c8796",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineEndArrow": true,
+      "lineArrowSize": 8,
+      "zIndex": 1
+    },
+    {
+      "id": "flow-alloy-loki",
+      "shapeType": "line",
+      "position": {
+        "x": 1496,
+        "y": 271
+      },
+      "endPosition": {
+        "x": 1564,
+        "y": 271
+      },
+      "borderColor": "#7c8796",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineEndArrow": true,
+      "lineArrowSize": 8,
+      "zIndex": 1
+    },
+    {
+      "id": "flow-prometheus-grafana",
+      "shapeType": "line",
+      "position": {
+        "x": 1723.1,
+        "y": 16.2
+      },
+      "endPosition": {
+        "x": 1775.9,
+        "y": 104.8
+      },
+      "borderColor": "#7c8796",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineEndArrow": true,
+      "lineArrowSize": 8,
+      "zIndex": 1
+    },
+    {
+      "id": "flow-loki-grafana",
+      "shapeType": "line",
+      "position": {
+        "x": 1723.1,
+        "y": 265.8
+      },
+      "endPosition": {
+        "x": 1775.9,
+        "y": 177.2
+      },
+      "borderColor": "#7c8796",
+      "borderWidth": 2,
+      "borderStyle": "solid",
+      "lineEndArrow": true,
+      "lineArrowSize": 8,
+      "zIndex": 1
+    }
+  ],
+  "trafficRateAnnotations": [
+    {
+      "id": "traffic-rate-spine1-ethernet-1-1",
+      "label": "autocreated",
+      "nodeId": "spine1",
+      "interfaceName": "ethernet-1/1",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 162.7,
+        "y": 110.4
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf1-ethernet-1-49",
+      "label": "autocreated",
+      "nodeId": "leaf1",
+      "interfaceName": "ethernet-1/49",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 28,
+        "y": 220.6
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-spine1-ethernet-1-2",
+      "label": "autocreated",
+      "nodeId": "spine1",
+      "interfaceName": "ethernet-1/2",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 253.2,
+        "y": 110.4
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf2-ethernet-1-49",
+      "label": "autocreated",
+      "nodeId": "leaf2",
+      "interfaceName": "ethernet-1/49",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 293.5,
+        "y": 220.6
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-spine1-ethernet-1-3",
+      "label": "autocreated",
+      "nodeId": "spine1",
+      "interfaceName": "ethernet-1/3",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 343.7,
+        "y": 110.4
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf3-ethernet-1-49",
+      "label": "autocreated",
+      "nodeId": "leaf3",
+      "interfaceName": "ethernet-1/49",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 559,
+        "y": 220.6
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-spine1-ethernet-1-4",
+      "label": "autocreated",
+      "nodeId": "spine1",
+      "interfaceName": "ethernet-1/4",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 434.2,
+        "y": 110.4
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf4-ethernet-1-49",
+      "label": "autocreated",
+      "nodeId": "leaf4",
+      "interfaceName": "ethernet-1/49",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 824.5,
+        "y": 220.6
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-spine2-ethernet-1-1",
+      "label": "autocreated",
+      "nodeId": "spine2",
+      "interfaceName": "ethernet-1/1",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 553.8,
+        "y": 110.4
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf1-ethernet-1-50",
+      "label": "autocreated",
+      "nodeId": "leaf1",
+      "interfaceName": "ethernet-1/50",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 163.5,
+        "y": 220.6
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-spine2-ethernet-1-2",
+      "label": "autocreated",
+      "nodeId": "spine2",
+      "interfaceName": "ethernet-1/2",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 644.3,
+        "y": 110.4
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf2-ethernet-1-50",
+      "label": "autocreated",
+      "nodeId": "leaf2",
+      "interfaceName": "ethernet-1/50",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 429,
+        "y": 220.6
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-spine2-ethernet-1-3",
+      "label": "autocreated",
+      "nodeId": "spine2",
+      "interfaceName": "ethernet-1/3",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 734.8,
+        "y": 110.4
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf3-ethernet-1-50",
+      "label": "autocreated",
+      "nodeId": "leaf3",
+      "interfaceName": "ethernet-1/50",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 694.5,
+        "y": 220.6
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-spine2-ethernet-1-4",
+      "label": "autocreated",
+      "nodeId": "spine2",
+      "interfaceName": "ethernet-1/4",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 825.3,
+        "y": 110.4
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf4-ethernet-1-50",
+      "label": "autocreated",
+      "nodeId": "leaf4",
+      "interfaceName": "ethernet-1/50",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 960,
+        "y": 220.6
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf1-ethernet-1-1",
+      "label": "autocreated",
+      "nodeId": "leaf1",
+      "interfaceName": "ethernet-1/1",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": -29.3,
+        "y": 395.7
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-server1-eth1",
+      "label": "autocreated",
+      "nodeId": "server1",
+      "interfaceName": "eth1",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": -29.3,
+        "y": 455.3
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf2-ethernet-1-1",
+      "label": "autocreated",
+      "nodeId": "leaf2",
+      "interfaceName": "ethernet-1/1",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 229.2,
+        "y": 395.7
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-server1-eth2",
+      "label": "autocreated",
+      "nodeId": "server1",
+      "interfaceName": "eth2",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 78.8,
+        "y": 455.3
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf1-ethernet-1-2",
+      "label": "autocreated",
+      "nodeId": "leaf1",
+      "interfaceName": "ethernet-1/2",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 78.8,
+        "y": 395.7
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-server2-eth1",
+      "label": "autocreated",
+      "nodeId": "server2",
+      "interfaceName": "eth1",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 229.2,
+        "y": 455.3
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf2-ethernet-1-2",
+      "label": "autocreated",
+      "nodeId": "leaf2",
+      "interfaceName": "ethernet-1/2",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 337.3,
+        "y": 395.7
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-server2-eth2",
+      "label": "autocreated",
+      "nodeId": "server2",
+      "interfaceName": "eth2",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 337.3,
+        "y": 455.3
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf3-ethernet-1-1",
+      "label": "autocreated",
+      "nodeId": "leaf3",
+      "interfaceName": "ethernet-1/1",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 650.7,
+        "y": 395.7
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-server3-eth1",
+      "label": "autocreated",
+      "nodeId": "server3",
+      "interfaceName": "eth1",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 650.7,
+        "y": 455.3
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf4-ethernet-1-1",
+      "label": "autocreated",
+      "nodeId": "leaf4",
+      "interfaceName": "ethernet-1/1",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 909.2,
+        "y": 395.7
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-server3-eth2",
+      "label": "autocreated",
+      "nodeId": "server3",
+      "interfaceName": "eth2",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 758.8,
+        "y": 455.3
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf3-ethernet-1-2",
+      "label": "autocreated",
+      "nodeId": "leaf3",
+      "interfaceName": "ethernet-1/2",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 758.8,
+        "y": 395.7
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-server4-eth1",
+      "label": "autocreated",
+      "nodeId": "server4",
+      "interfaceName": "eth1",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 909.2,
+        "y": 455.3
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-leaf4-ethernet-1-2",
+      "label": "autocreated",
+      "nodeId": "leaf4",
+      "interfaceName": "ethernet-1/2",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 1017.3,
+        "y": 395.7
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    },
+    {
+      "id": "traffic-rate-server4-eth2",
+      "label": "autocreated",
+      "nodeId": "server4",
+      "interfaceName": "eth2",
+      "mode": "text",
+      "textMetric": "tx",
+      "position": {
+        "x": 1017.3,
+        "y": 455.3
+      },
+      "width": 72,
+      "height": 22,
+      "backgroundOpacity": 100,
+      "borderWidth": 0,
+      "borderRadius": 11,
+      "groupId": "fabric"
+    }
+  ],
+  "scriptButtonAnnotations": [
+    {
+      "id": "traffic-start",
+      "label": "Start traffic",
+      "script": "bash traffic.sh start",
+      "icon": "play",
+      "color": "#2e9e5b",
+      "output": "toast",
+      "timeoutSeconds": 60,
+      "groupId": "actions",
+      "position": {
+        "x": 1248,
+        "y": 390
+      }
+    },
+    {
+      "id": "traffic-stop",
+      "label": "Stop traffic",
+      "script": "bash traffic.sh stop",
+      "icon": "stop",
+      "color": "#6b7280",
+      "output": "toast",
+      "timeoutSeconds": 60,
+      "groupId": "actions",
+      "position": {
+        "x": 1248,
+        "y": 431.4
+      }
+    },
+    {
+      "id": "fault-port",
+      "label": "Disable leaf1 e1/49 in EDA",
+      "script": "bash scenario.sh port-down",
+      "icon": "bug",
+      "color": "#d64545",
+      "output": "toast",
+      "timeoutSeconds": 90,
+      "groupId": "actions",
+      "position": {
+        "x": 1248,
+        "y": 472.9
+      }
+    },
+    {
+      "id": "fault-drift",
+      "label": "Shut leaf2 e1/1 on the switch",
+      "script": "bash scenario.sh drift",
+      "icon": "bug",
+      "color": "#d64545",
+      "output": "toast",
+      "timeoutSeconds": 90,
+      "groupId": "actions",
+      "position": {
+        "x": 1248,
+        "y": 514.3
+      }
+    },
+    {
+      "id": "fault-bgp",
+      "label": "Reset BGP on leaf1",
+      "script": "bash scenario.sh bgp-flap",
+      "icon": "bug",
+      "color": "#d64545",
+      "output": "toast",
+      "timeoutSeconds": 90,
+      "groupId": "actions",
+      "position": {
+        "x": 1248,
+        "y": 555.7
+      }
+    },
+    {
+      "id": "change-service",
+      "label": "Add service macvrf300",
+      "script": "bash scenario.sh service-add",
+      "icon": "upload",
+      "color": "#3d7fd1",
+      "output": "toast",
+      "timeoutSeconds": 240,
+      "groupId": "actions",
+      "position": {
+        "x": 1248,
+        "y": 597.1
+      }
+    },
+    {
+      "id": "repair",
+      "label": "Repair everything",
+      "script": "bash scenario.sh reset",
+      "icon": "refresh",
+      "color": "#3d7fd1",
+      "output": "toast",
+      "timeoutSeconds": 300,
+      "groupId": "actions",
+      "position": {
+        "x": 1248,
+        "y": 638.6
+      }
+    }
+  ],
+  "groupStyleAnnotations": [
+    {
+      "id": "fabric",
+      "name": "DC fabric built by EDA: eBGP unnumbered underlay, EVPN-VXLAN overlay",
+      "level": "1",
+      "position": {
+        "x": -150,
+        "y": -70
+      },
+      "width": 1330,
+      "height": 760,
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 12,
+      "labelPosition": "top-left",
+      "zIndex": -1
+    },
+    {
+      "id": "stack",
+      "name": "On Kubernetes: EDA and the telemetry stack",
+      "level": "1",
+      "position": {
+        "x": 1220,
+        "y": -70
+      },
+      "width": 660,
+      "height": 400,
+      "borderWidth": 1,
+      "borderStyle": "solid",
+      "borderRadius": 12,
+      "labelPosition": "top-left",
+      "zIndex": -1
+    },
+    {
+      "id": "actions",
+      "name": "Try it, then watch Grafana",
+      "level": "1",
+      "position": {
+        "x": 1220,
+        "y": 360
+      },
+      "width": 660,
+      "height": 330,
+      "borderWidth": 1,
+      "borderStyle": "dashed",
+      "borderRadius": 12,
+      "labelPosition": "top-left",
+      "zIndex": -1
+    }
+  ],
+  "networkNodeAnnotations": [],
+  "nodeAnnotations": [
+    {
+      "id": "spine1",
+      "icon": "spine",
+      "position": {
+        "x": 260,
+        "y": 0
+      },
+      "geoCoordinates": {
+        "lat": 48.684826888402256,
+        "lng": 9.007895390625677
+      },
+      "groupId": "fabric",
+      "interfacePattern": "e1-{n}"
+    },
+    {
+      "id": "spine2",
+      "icon": "spine",
+      "position": {
+        "x": 760,
+        "y": 0
+      },
+      "geoCoordinates": {
+        "lat": 48.684826888402256,
+        "lng": 9.007895390625677
+      },
+      "groupId": "fabric",
+      "interfacePattern": "e1-{n}"
+    },
+    {
+      "id": "leaf1",
+      "icon": "leaf",
+      "position": {
+        "x": 0,
+        "y": 300
+      },
+      "geoCoordinates": {
+        "lat": 48.684826888402256,
+        "lng": 9.007895390625677
+      },
+      "groupId": "fabric",
+      "interfacePattern": "e1-{n}"
+    },
+    {
+      "id": "server1",
+      "icon": "server",
+      "position": {
+        "x": 0,
+        "y": 520
+      },
+      "geoCoordinates": {
+        "lat": 48.684826888402256,
+        "lng": 9.007895390625677
+      },
+      "groupId": "fabric"
+    },
+    {
+      "id": "leaf2",
+      "icon": "leaf",
+      "position": {
+        "x": 340,
+        "y": 300
+      },
+      "geoCoordinates": {
+        "lat": 48.684826888402256,
+        "lng": 9.007895390625677
+      },
+      "groupId": "fabric",
+      "interfacePattern": "e1-{n}"
+    },
+    {
+      "id": "server2",
+      "icon": "server",
+      "position": {
+        "x": 340,
+        "y": 520
+      },
+      "geoCoordinates": {
+        "lat": 48.684826888402256,
+        "lng": 9.007895390625677
+      },
+      "groupId": "fabric"
+    },
+    {
+      "id": "leaf3",
+      "icon": "leaf",
+      "position": {
+        "x": 680,
+        "y": 300
+      },
+      "geoCoordinates": {
+        "lat": 48.684826888402256,
+        "lng": 9.007895390625677
+      },
+      "groupId": "fabric",
+      "interfacePattern": "e1-{n}"
+    },
+    {
+      "id": "server3",
+      "icon": "server",
+      "position": {
+        "x": 680,
+        "y": 520
+      },
+      "geoCoordinates": {
+        "lat": 48.684826888402256,
+        "lng": 9.007895390625677
+      },
+      "groupId": "fabric"
+    },
+    {
+      "id": "leaf4",
+      "icon": "leaf",
+      "position": {
+        "x": 1020,
+        "y": 300
+      },
+      "geoCoordinates": {
+        "lat": 48.684826888402256,
+        "lng": 9.007895390625677
+      },
+      "groupId": "fabric",
+      "interfacePattern": "e1-{n}"
+    },
+    {
+      "id": "server4",
+      "icon": "server",
+      "position": {
+        "x": 1020,
+        "y": 520
+      },
+      "geoCoordinates": {
+        "lat": 48.684826888402256,
+        "lng": 9.007895390625677
+      },
+      "groupId": "fabric"
+    }
+  ],
+  "edgeAnnotations": [],
+  "aliasEndpointAnnotations": [],
+  "viewerSettings": {
+    "nodeStyle": "boxed",
+    "style": "telemetry-style",
+    "linkLabelMode": "telemetry-style",
+    "lastNonTelemetryLinkLabelMode": "show-all",
+    "linkStyle": "straight",
+    "showRateLabels": true,
+    "autoCreateTrafficRateAnnotations": false,
+    "animateTraffic": true,
+    "showNodeCpu": true,
+    "telemetryNodeSizePx": 40,
+    "telemetryInterfaceSizePercent": 100,
+    "gridLineWidth": 0.5,
+    "gridStyle": "dotted",
+    "gridColor": null,
+    "gridBgColor": null
+  },
+  "cloudNodeAnnotations": []
+}

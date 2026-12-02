@@ -1,10 +1,31 @@
 # config file version
 apiVersion: 1
 
+# The dashboard refers to the data sources by the uid set below. Grafana keeps
+# its database on a volume, and a data source that an earlier version of the
+# lab created there has another uid, which Grafana refuses to change. Removing
+# the data sources first lets every start create them as defined here.
+deleteDatasources:
+  - name: Prometheus
+    orgId: 1
+  - name: Loki
+    orgId: 1
+
 datasources:
   - name: Prometheus
     type: prometheus
+    uid: prometheus
+    access: proxy
     url: http://prometheus.eda-telemetry.svc:9090
+    isDefault: true
+    jsonData:
+      # The scrape interval of Prometheus.
+      timeInterval: 5s
   - name: Loki
     type: loki
+    uid: loki
+    access: proxy
     url: http://loki.eda-telemetry.svc:3100
+    jsonData:
+      # The lab runs no Loki ruler; the alerts are Prometheus rules.
+      manageAlerts: false

@@ -1,124 +1,61 @@
-# 📦 Containerlab Deployment
+# The lab with containerlab
 
-- **EDA Mode:** `Simulate=False` - integrates with external Containerlab nodes
-- **Architecture:** SR Linux nodes and client containers run via Containerlab, telemetry stack runs in Kubernetes
-- **License:** Requires valid EDA hardware license (version 26.8.2+)
-- **Traffic Generation:** ✅ Full iperf3 support for realistic network testing
-- **Node Prefix:** `clab-eda-st-*` (e.g., `clab-eda-st-leaf1`)
-- **Use Case:** Re-using EDA installations with Simulate=False mode.
+Where EDA has no digital twin, the fabric of the lab runs in [containerlab](https://containerlab.dev): the switches and servers are containers on your host, and EDA manages the switches as it would manage hardware. Everything else is as in the [README](../README.md): the telemetry stack runs in the Kubernetes cluster of EDA, and the dashboard, `traffic.sh` and `scenario.sh` are the same.
 
-> [!IMPORTANT]
-> **EDA Version:** 26.8.2 or later required
->
-> **For Containerlab:** EDA must be installed with `Simulate=False` mode ([see docs][sim-false-doc]) and a valid EDA license is required.
->
-> <small>License is not required for CX-based deployment.</small>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/topology-view-dark.webp">
+  <img alt="The lab in the containerlab app" src="../docs/topology-view-light.webp">
+</picture>
 
-[sim-false-doc]: https://docs.eda.dev/26.8/user-guide/containerlab-integration/#installing-eda
+## Requirements
 
-Requires EDA with `Simulate=False`.
+* **Nokia EDA 26.8.2 or later**, installed with `Simulate=False` ([how](https://docs.eda.dev/26.8/user-guide/containerlab-integration/#installing-eda)) and with a license. The digital twin needs no license, hardware and containerlab nodes do.
+* [containerlab](https://containerlab.dev/install/) on a host that the cluster of EDA can reach, with `kubectl` and `helm` for that cluster.
+* A load balancer in the cluster, such as MetalLB: the switches send their syslog to an address outside of the cluster network.
 
-## Common Requirements
+## Deploying the lab
 
-1. **Kubernetes with EDA installed:** Check your EDA installation mode matches your deployment choice
-2. **Helm:** Install from <https://helm.sh/docs/intro/install/>
-3. **kubectl:** Verify installation with:
+1. Deploy the EDA side of the lab. Without a digital twin in EDA, `init.sh` leaves the fabric to containerlab. It installs [clab-connector](https://github.com/eda-labs/clab-connector), and [uv](https://docs.astral.sh/uv/) to run it:
 
     ```bash
-    kubectl -n eda-system get engineconfig engine-config \
-    -o jsonpath='{.status.run-status}{"\n"}'
+    EDA_URL=https://eda.example.com:9443 ./init.sh
     ```
 
-    Expected output: `Started`
+2. Deploy the switches and servers:
 
-## Step 1: Initialize the Lab
+    ```bash
+    containerlab deploy -t eda-st.clab.yaml
+    ```
 
-The `init.sh` script requires a user to provide the EDA URL and the rest happens automatically:
+3. Hand the topology to EDA. clab-connector creates the switches and the links between them in the `eda-telemetry` namespace, and EDA takes over their configuration. `init.sh` prints this command with the address filled in:
 
-- Installs required tools (`uv`, `clab-connector`)
-- Deploys the telemetry stack via Helm
-- Configures syslog integration
-- Saves EDA API address
+    ```bash
+    clab-connector integrate \
+        --topology-data clab-eda-st/topology-data.json \
+        --eda-url "https://$(cat .eda_api_address)" \
+        --namespace eda-telemetry \
+        --skip-edge-intfs
+    ```
 
-```bash
-EDA_URL=https://test.eda.com:9443 ./init.sh
-```
+    `--skip-edge-intfs` is needed: the links to the servers are LAGs, which [manifests/clab](../manifests/clab) defines.
 
-## Step 2: Deploy Containerlab Topology
+The fabric is up a few minutes later: `./scenario.sh status` shows the switches as `Synced` and the fabric as `Up`. Start the traffic with `./traffic.sh start` and open the dashboard, at the address that `init.sh` printed.
 
-```bash
-containerlab deploy -t eda-st.clab.yaml
-```
+`./destroy.sh` removes the lab, the containerlab topology included.
 
-## Step 3: Integrate Containerlab with EDA
+## Accessing the lab
 
-```bash
-clab-connector integrate \
-  --topology-data clab-eda-st/topology-data.json \
-  --eda-url "https://$(cat .eda_api_address)" \
-  --skip-edge-intfs \
-  --namespace eda-telemetry
-```
-
-> [!IMPORTANT]
-> The `--skip-edge-intfs` flag is mandatory as LAG interfaces are created via manifests.
-
-### Verify Deployment
-
-After completing the deployment:
-
-1. **Access Grafana:** Navigate to the Grafana UI using the URL provided in the script output
-2. **Check EDA UI:** Verify all nodes and apps are operational
-3. **Test connectivity:** SSH to nodes using their prefixes:
-   - Containerlab: `ssh admin@clab-eda-st-leaf1`
-
-## Accessing Network Elements
-
-### SR Linux Nodes
-
-Access via SSH using the appropriate prefix for your deployment:
-
-| Deployment | Node Access Example | Management Network |
-|------------|-------------------|-------------------|
-| Containerlab | `ssh admin@clab-eda-st-leaf1` | 10.58.2.0/24 |
-
-### Linux Clients
-
-- **SSH Access:** `ssh admin@clab-eda-st-server1` (password: `multit00l`)
-- **WebUI:** <http://localhost:8080> (exposed from server1)
-  - Use the WebUI to simulate network failures by shutting down interfaces
-
-> [!TIP]
-> The WebUI on port 8080 allows you to interactively shutdown SR Linux interfaces to test network resilience and observe telemetry changes in real-time.
-
-## Traffic Generation & Control
-
-The `./clab/traffic.sh` script orchestrates bidirectional iperf3 tests between server containers to generate realistic network traffic for telemetry observation.
-
-| Parameter | Default Value | Environment Variable |
-|-----------|--------------|---------------------|
-| Duration | 10000 seconds | `DURATION` |
-| Bandwidth | 120K | - |
-| Parallel Streams | 10 | - |
-| MSS | 1400 | - |
-| Report Interval | 1 second | - |
-
-### Usage Examples
+The switches have addresses in the management network of the lab, 10.58.2.0/24:
 
 ```bash
-# Start all traffic flows
-./clab/traffic.sh start all
-
-# Start specific server traffic
-./clab/traffic.sh start server3
-./clab/traffic.sh start server4
-
-# Stop all traffic
-./clab/traffic.sh stop all
-
-# Custom duration (60 seconds)
-DURATION=60 ./clab/traffic.sh start all
+ssh admin@clab-eda-st-leaf1          # admin / NokiaSrl1!
+docker exec -it clab-eda-st-server1 bash
 ```
 
-> [!TIP]
-> Monitor traffic impact in real-time through Grafana dashboards while tests are running.
+Open [eda-st.clab.yaml](../eda-st.clab.yaml) in the [containerlab app](https://containerlab.app) to see the lab as in the picture above, with live link rates and buttons for the traffic and the scenarios.
+
+## What differs from the digital twin
+
+* The switches run outside of the cluster. `init.sh` points their syslog at the load balancer address of Alloy and adds a [static route](../manifests/clab/0008_mgmt_route_to_k8s.yaml) to it through the containerlab host. Set `K8S_LB_PREFIX` to route a whole prefix instead, such as the address pool of the load balancer.
+* The LAGs and links to the servers are EDA resources in [manifests/clab](../manifests/clab). In the digital twin the topology creates them.
+* containerlab configures the servers with the scripts in [configs/servers](../configs/servers) when it starts them.

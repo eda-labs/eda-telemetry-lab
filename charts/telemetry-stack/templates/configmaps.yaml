@@ -7,13 +7,15 @@ metadata:
 data:
   prometheus.yml: |-
     {{- .Files.Get "files/prometheus/prometheus.yml" | nindent 4 }}
+  rules.yml: |-
+    {{- .Files.Get "files/prometheus/rules.yml" | nindent 4 }}
   web-config.yml: |-
     {{- .Files.Get "files/prometheus/web-config.yml" | nindent 4 }}
 ---
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: grafana-datasource
+  name: grafana-provisioning
   labels:
     app: telemetry-stack
 data:
@@ -21,8 +23,16 @@ data:
     {{- .Files.Get "files/grafana/datasource.yml" | nindent 4 }}
   dashboards.yml: |-
     {{- .Files.Get "files/grafana/dashboards.yml" | nindent 4 }}
-  st.json: |-
-    {{- .Files.Get "files/grafana/dashboards/st.json" | nindent 4 }}
+---
+# The dashboards are generated, see tools/dashboard/README.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  labels:
+    app: telemetry-stack
+data:
+  {{- (.Files.Glob "files/grafana/dashboards/*.json").AsConfig | nindent 2 }}
 ---
 apiVersion: v1
 kind: ConfigMap

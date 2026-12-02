@@ -1,41 +1,37 @@
 #!/bin/bash
+# Configures the simulated servers of the CX variant: runs the scripts of
+# configs/servers in them, which containerlab does by itself in its variant.
+# init.sh calls this script once the topology is deployed.
 
-set -e
+set -eu
+cd "$(dirname "$0")/../.."
+. scripts/common.sh
+LAB_VARIANT=cx
 
+SERVERS="server1 server2 server3 server4"
 
-# namespace where the topology configmap is stored (default: eda)
-TOPO_NS=${TOPO_NS:-eda-telemetry}
-# namespace where the toolbox pod is running (default: eda-system)
-CORE_NS=${CORE_NS:-eda-system}
-
-echo "Waiting for simlinks to be created"
-kubectl -n ${TOPO_NS} wait --for=create simlink l1-l2-e1-1-lag-1 --timeout=120s
-kubectl -n ${TOPO_NS} wait --for=create simlink l1-l2-e1-2-lag-2 --timeout=120s
-kubectl -n ${TOPO_NS} wait --for=create simlink l3-l4-e1-1-lag-1 --timeout=120s
-kubectl -n ${TOPO_NS} wait --for=create simlink l3-l4-e1-2-lag-2 --timeout=120s
-
-echo "Waiting for server pods to be ready..."
-for server in server1 server2 server3 server4; do
-  echo "Waiting for $server pod..."
-  kubectl -n ${CORE_NS} wait --for=condition=ready pod -l "eda.nokia.com/app=sim-${server},cx-node-namespace=${TOPO_NS}" --timeout=300s
+echo "Waiting for the links to the servers"
+for link in l1-l2-e1-1-lag-1 l1-l2-e1-2-lag-2 l3-l4-e1-1-lag-1 l3-l4-e1-2-lag-2; do
+    kubectl -n "${LAB_NS}" wait --for=create simlink "${link}" --timeout=120s
 done
 
-for server in server1 server2 server3 server4; do
-  echo "Waiting for $server eth1/eth2 interfaces to appear..."
-  kubectl -n ${CORE_NS} exec -it -c ${server} \
-      $(kubectl get -n ${CORE_NS} pods \
-      -l "eda.nokia.com/app=sim-${server},cx-node-namespace=${TOPO_NS}" -o jsonpath="{.items[0].metadata.name}") \
-      -- bash -c "$(cat configs/servers/wait-for-ifaces.sh)"
+echo "Waiting for the server pods"
+for server in ${SERVERS}; do
+    kubectl -n "${CORE_NS}" wait --for=condition=ready pod \
+        -l "eda.nokia.com/app=sim-${server},cx-node-namespace=${LAB_NS}" --timeout=300s
 done
 
-echo "enabling eth1/eth2 interfaces on servers"
-# get deployment pod name and run the exec in one command
-# do a loop with server1 server2 server3 server4
+for server in ${SERVERS}; do
+    echo "Waiting for eth1 and eth2 of ${server}"
+    node_exec "${server}" bash -c "$(cat configs/servers/wait-for-ifaces.sh)" </dev/null
+done
 
-for server in server1 server2 server3 server4; do
-  echo "Configuring $server IP and interfaces..."
-  kubectl -n ${CORE_NS} exec -it -c ${server} \
-      $(kubectl get -n ${CORE_NS} pods \
-      -l "eda.nokia.com/app=sim-${server},cx-node-namespace=${TOPO_NS}" -o jsonpath="{.items[0].metadata.name}") \
-      -- bash -c "$(cat configs/servers/$server.sh)"
+for server in ${SERVERS}; do
+    # A second run of init.sh leaves a server that has its bond alone.
+    if node_exec "${server}" ip link show bond0 </dev/null >/dev/null 2>&1; then
+        echo "${server} is configured already"
+        continue
+    fi
+    echo "Configuring ${server}"
+    node_exec "${server}" bash -c "$(cat "configs/servers/${server}.sh")" </dev/null
 done

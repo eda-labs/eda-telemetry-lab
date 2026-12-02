@@ -883,9 +883,10 @@ spec:
         regex: namespace_alarms_v1_current_alarm_(.+)
         replacement: eda_alarm_$1
 ---
-# eda_deviation_spec_operation: one series per deviation, configuration on a
-# switch that differs from what EDA intends. 1 the switch runs something else,
-# 2 the switch lacks it. The name of a deviation starts with the switch.
+# eda_deviation_spec_operation: one series per open deviation, configuration on
+# a switch that differs from what EDA intends. The value is the operation that
+# EDA records for it, 1 for create and 2 for delete. The name of a deviation
+# starts with the switch. What deviates is in the messages of the Kafka exporter.
 apiVersion: prom.eda.nokia.com/v1alpha1
 kind: Export
 metadata:

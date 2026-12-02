@@ -189,6 +189,7 @@ loki.process "alarms" {
       resource        = "",
       group           = "",
       description     = "",
+      probable_cause  = "",
       remedial_action = "",
     }
   }
@@ -243,6 +244,26 @@ loki.process "deviations" {
     }
   }
 
+  // The EDA resources that the deviating configuration belongs to, such as
+  // "Interface leaf1-ethernet-1-49".
+  stage.json {
+    source      = "fields"
+    expressions = {
+      resource = "join(', ', not_null(spec.associatedCrs[*].join(' ', [kind, name]), `[]`))",
+    }
+  }
+
+  // The values are JSON over several lines: one line each, for the tables.
+  stage.template {
+    source   = "intended"
+    template = `{{ if .Value }}{{ regexReplaceAll "\\s+" .Value " " }}{{ end }}`
+  }
+
+  stage.template {
+    source   = "running"
+    template = `{{ if .Value }}{{ regexReplaceAll "\\s+" .Value " " }}{{ end }}`
+  }
+
   // The name of a deviation starts with the switch: leaf1-67e9648acf8b...
   stage.regex {
     source     = "deviation"
@@ -272,12 +293,15 @@ loki.process "deviations" {
     values = {
       deviation = "",
       path      = "",
+      running   = "",
+      intended  = "",
+      resource  = "",
     }
   }
 
   stage.template {
     source   = "line"
-    template = `{{ if .fields }}{{ .path }} runs {{ regexReplaceAll "\\s+" .running " " }} instead of the intended {{ regexReplaceAll "\\s+" .intended " " }}{{ else }}resolved{{ end }}`
+    template = `{{ if .fields }}{{ .path }} runs {{ .running }} instead of the intended {{ .intended }}{{ else }}resolved{{ end }}`
   }
 
   stage.output {

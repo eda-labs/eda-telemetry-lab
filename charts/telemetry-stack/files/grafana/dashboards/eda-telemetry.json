@@ -1849,6 +1849,7 @@
             "spec": {
               "options": {
                 "dedupStrategy": "none",
+                "detailsMode": "sidebar",
                 "enableInfiniteScrolling": true,
                 "enableLogDetails": true,
                 "prettifyLogMessage": false,
@@ -7867,7 +7868,7 @@
         "spec": {
           "id": 88,
           "title": "Deviations",
-          "description": "What EDA found on a switch that differs from its intent, and when the deviation was resolved. EDA publishes deviations to Kafka, Alloy forwards them to Loki. Click a line for the details.",
+          "description": "Configuration on a switch that differs from what EDA intends: where it is, what the switch runs, what EDA wants there and the resource that it belongs to. A dash says that there is nothing. The table lists the open deviations, and the ones that EDA found in the time range of the dashboard and that are resolved since. Try scenario.sh drift, and scenario.sh reject to let EDA put its intent back. In the EDA UI a deviation can also be accepted.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -7885,40 +7886,473 @@
                       },
                       "spec": {
                         "editorMode": "code",
-                        "expr": "{job=\"eda-deviations\"} | line_format \"{{.source}}  {{__line__}}\"",
+                        "expr": "max by (deviation, path, running, intended, resource) (max_over_time({job=\"eda-deviations\", state=\"detected\"} | label_format ts=`{{ unixEpoch __timestamp__ }}` | unwrap ts [30d])) * 1000",
+                        "instant": true,
                         "legendFormat": "",
-                        "queryType": "range",
-                        "range": true
+                        "queryType": "instant",
+                        "range": false
                       }
                     },
                     "refId": "A",
                     "hidden": false
                   }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "prometheus"
+                      },
+                      "spec": {
+                        "editorMode": "code",
+                        "expr": "(label_replace(eda_deviation_spec_operation, \"deviation\", \"$1\", \"deviation_name\", \"(.+)\") * 0 + 1) or on () label_replace(vector(0), \"deviation\", \"-\", \"\", \"\")",
+                        "format": "table",
+                        "instant": true,
+                        "legendFormat": "",
+                        "range": false
+                      }
+                    },
+                    "refId": "B",
+                    "hidden": false
+                  }
                 }
               ],
-              "transformations": [],
+              "transformations": [
+                {
+                  "kind": "Transformation",
+                  "group": "labelsToFields",
+                  "spec": {
+                    "filter": {
+                      "id": "byRefId",
+                      "options": "A"
+                    },
+                    "options": {
+                      "mode": "columns"
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "merge",
+                  "spec": {
+                    "filter": {
+                      "id": "byRefId",
+                      "options": "A"
+                    },
+                    "options": {}
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "sortBy",
+                  "spec": {
+                    "filter": {
+                      "id": "byRefId",
+                      "options": "A"
+                    },
+                    "options": {
+                      "fields": {},
+                      "sort": [
+                        {
+                          "desc": false,
+                          "field": "Value #A"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "groupBy",
+                  "spec": {
+                    "filter": {
+                      "id": "byRefId",
+                      "options": "A"
+                    },
+                    "options": {
+                      "fields": {
+                        "Value #A": {
+                          "aggregations": [
+                            "max"
+                          ],
+                          "operation": "aggregate"
+                        },
+                        "deviation": {
+                          "aggregations": [],
+                          "operation": "groupby"
+                        },
+                        "intended": {
+                          "aggregations": [
+                            "lastNotNull"
+                          ],
+                          "operation": "aggregate"
+                        },
+                        "path": {
+                          "aggregations": [
+                            "lastNotNull"
+                          ],
+                          "operation": "aggregate"
+                        },
+                        "resource": {
+                          "aggregations": [
+                            "lastNotNull"
+                          ],
+                          "operation": "aggregate"
+                        },
+                        "running": {
+                          "aggregations": [
+                            "lastNotNull"
+                          ],
+                          "operation": "aggregate"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "organize",
+                  "spec": {
+                    "filter": {
+                      "id": "byRefId",
+                      "options": "B"
+                    },
+                    "options": {
+                      "excludeByName": {
+                        "Time": true,
+                        "deviation_name": true,
+                        "instance": true,
+                        "job": true,
+                        "namespace_name": true
+                      },
+                      "renameByName": {
+                        "Value": "State"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "joinByField",
+                  "spec": {
+                    "options": {
+                      "byField": "deviation",
+                      "mode": "outerTabular"
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "filterByValue",
+                  "spec": {
+                    "options": {
+                      "filters": [
+                        {
+                          "config": {
+                            "id": "greater",
+                            "options": {
+                              "value": 0
+                            }
+                          },
+                          "fieldName": "State"
+                        },
+                        {
+                          "config": {
+                            "id": "greaterOrEqual",
+                            "options": {
+                              "value": "$__from"
+                            }
+                          },
+                          "fieldName": "Value #A (max)"
+                        }
+                      ],
+                      "match": "any",
+                      "type": "include"
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "filterByValue",
+                  "spec": {
+                    "options": {
+                      "filters": [
+                        {
+                          "config": {
+                            "id": "equal",
+                            "options": {
+                              "value": "-"
+                            }
+                          },
+                          "fieldName": "deviation"
+                        }
+                      ],
+                      "match": "any",
+                      "type": "exclude"
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "organize",
+                  "spec": {
+                    "options": {
+                      "indexByName": {
+                        "State": 0,
+                        "Value #A (max)": 6,
+                        "deviation": 1,
+                        "intended (lastNotNull)": 4,
+                        "path (lastNotNull)": 2,
+                        "resource (lastNotNull)": 5,
+                        "running (lastNotNull)": 3
+                      },
+                      "renameByName": {
+                        "Value #A (max)": "Detected",
+                        "deviation": "Switch",
+                        "intended (lastNotNull)": "Intended by EDA",
+                        "path (lastNotNull)": "Path",
+                        "resource (lastNotNull)": "Resource",
+                        "running (lastNotNull)": "On the switch"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
+                  "group": "convertFieldType",
+                  "spec": {
+                    "options": {
+                      "conversions": [
+                        {
+                          "destinationType": "time",
+                          "targetField": "Detected"
+                        }
+                      ],
+                      "fields": {}
+                    }
+                  }
+                }
+              ],
               "queryOptions": {}
             }
           },
           "vizConfig": {
             "kind": "VizConfig",
-            "group": "logs",
+            "group": "table",
             "version": "",
             "spec": {
               "options": {
-                "dedupStrategy": "none",
-                "enableInfiniteScrolling": true,
-                "enableLogDetails": true,
-                "prettifyLogMessage": false,
-                "showCommonLabels": false,
-                "showLabels": false,
-                "showTime": true,
-                "sortOrder": "Descending",
-                "wrapLogMessage": false
+                "cellHeight": "sm",
+                "showHeader": true,
+                "sortBy": [
+                  {
+                    "desc": true,
+                    "displayName": "State"
+                  },
+                  {
+                    "desc": true,
+                    "displayName": "Detected"
+                  }
+                ]
               },
               "fieldConfig": {
-                "defaults": {},
-                "overrides": []
+                "defaults": {
+                  "mappings": [
+                    {
+                      "type": "value",
+                      "options": {
+                        "{}": {
+                          "text": "-",
+                          "index": 0
+                        }
+                      }
+                    },
+                    {
+                      "type": "special",
+                      "options": {
+                        "match": "null",
+                        "result": {
+                          "text": "-",
+                          "index": 1
+                        }
+                      }
+                    },
+                    {
+                      "type": "special",
+                      "options": {
+                        "match": "empty",
+                        "result": {
+                          "text": "-",
+                          "index": 2
+                        }
+                      }
+                    }
+                  ],
+                  "noValue": "No deviation is open and none was found in this time range",
+                  "custom": {
+                    "align": "left",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "filterable": false
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "State"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.width",
+                        "value": 90
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-text"
+                        }
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "text",
+                          "mode": "fixed"
+                        }
+                      },
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "options": {
+                              "1": {
+                                "color": "orange",
+                                "index": 0,
+                                "text": "open"
+                              }
+                            },
+                            "type": "value"
+                          },
+                          {
+                            "options": {
+                              "match": "null",
+                              "result": {
+                                "color": "green",
+                                "index": 1,
+                                "text": "resolved"
+                              }
+                            },
+                            "type": "special"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Switch"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.width",
+                        "value": 80
+                      },
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "options": {
+                              "pattern": "^(.+)-[0-9a-f]+$",
+                              "result": {
+                                "index": 0,
+                                "text": "$1"
+                              }
+                            },
+                            "type": "regex"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Detected"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.width",
+                        "value": 165
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Path"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "auto",
+                          "wrapText": true
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "On the switch"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "auto",
+                          "wrapText": true
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Intended by EDA"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "auto",
+                          "wrapText": true
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Resource"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "auto",
+                          "wrapText": true
+                        }
+                      }
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -7929,7 +8363,7 @@
         "spec": {
           "id": 89,
           "title": "Alarm log",
-          "description": "Alarms that EDA raised and cleared, without the ones of the simulated hardware. EDA publishes alarms to Kafka, Alloy forwards them to Loki. Click a line for the description and the remedial action.",
+          "description": "Alarms that EDA raised and cleared, without the ones of the simulated hardware. EDA publishes alarms to Kafka, Alloy forwards them to Loki. Click a line for the description, the probable cause and the remedial action: they open at the side and stay open while the dashboard refreshes.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -7969,6 +8403,7 @@
             "spec": {
               "options": {
                 "dedupStrategy": "none",
+                "detailsMode": "sidebar",
                 "enableInfiniteScrolling": true,
                 "enableLogDetails": true,
                 "prettifyLogMessage": false,
@@ -7976,7 +8411,7 @@
                 "showLabels": false,
                 "showTime": true,
                 "sortOrder": "Descending",
-                "wrapLogMessage": false
+                "wrapLogMessage": true
               },
               "fieldConfig": {
                 "defaults": {},
@@ -8264,8 +8699,8 @@
                       "spec": {
                         "x": 0,
                         "y": 29,
-                        "width": 12,
-                        "height": 9,
+                        "width": 24,
+                        "height": 7,
                         "element": {
                           "kind": "ElementReference",
                           "name": "panel-88"
@@ -8275,10 +8710,10 @@
                     {
                       "kind": "GridLayoutItem",
                       "spec": {
-                        "x": 12,
-                        "y": 29,
-                        "width": 12,
-                        "height": 9,
+                        "x": 0,
+                        "y": 36,
+                        "width": 24,
+                        "height": 11,
                         "element": {
                           "kind": "ElementReference",
                           "name": "panel-89"

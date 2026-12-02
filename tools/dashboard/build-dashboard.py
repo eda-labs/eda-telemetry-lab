@@ -1244,7 +1244,7 @@ simulator_alarms = stat(
 )
 
 
-def log_panel(panel_id, title, description, expr):
+def log_panel(panel_id, title, description, expr, wrap=False):
     return {
         "datasource": LOKI,
         "description": description,
@@ -1252,6 +1252,9 @@ def log_panel(panel_id, title, description, expr):
         "id": panel_id,
         "options": {
             "dedupStrategy": "none",
+            # The details of a line open at the side of the list. Below the
+            # line, which is the default, they go blank on every refresh.
+            "detailsMode": "sidebar",
             "enableInfiniteScrolling": True,
             "enableLogDetails": True,
             "prettifyLogMessage": False,
@@ -1259,9 +1262,7 @@ def log_panel(panel_id, title, description, expr):
             "showLabels": False,
             "showTime": True,
             "sortOrder": "Descending",
-            # Wrapped lines are measured again on every refresh, which made
-            # them overlap for a moment; a click on a line shows the whole message.
-            "wrapLogMessage": False,
+            "wrapLogMessage": wrap,
         },
         "targets": [target("A", expr, "", ds=LOKI, queryType="range")],
         "title": title,
@@ -1269,19 +1270,163 @@ def log_panel(panel_id, title, description, expr):
     }
 
 
-deviation_log = log_panel(
-    88,
-    "Deviations",
-    "What EDA found on a switch that differs from its intent, and when the deviation was resolved. EDA "
-    "publishes deviations to Kafka, Alloy forwards them to Loki. Click a line for the details.",
-    '{job="eda-deviations"} | line_format "{{.source}}  {{__line__}}"',
+
+
+def of_query(ref):
+    """Limits a transformation to the result of one query."""
+    return {"id": "byRefId", "options": ref}
+
+
+# A deviation with all that EDA tells about it in one line of a table: the
+# open ones, and the ones that EDA found in the time range of the dashboard and
+# that are resolved since. Which deviations are open comes from the EDA
+# exporter. What they are about comes from the messages that EDA publishes to
+# Kafka, which stay in Loki when a deviation is resolved. The two are joined by
+# the name of the deviation.
+#
+# An open deviation can be older than the time range, so Loki is asked for the
+# details of a longer time and the table leaves out what is resolved and older.
+DEVIATION_LOOKBACK = "30d"
+DEVIATION_DETAILS = {"path": "Path", "running": "On the switch", "intended": "Intended by EDA", "resource": "Resource"}
+# the time of the last message about each deviation, in milliseconds
+DEVIATION_FOUND = (
+    f"max by (deviation, {', '.join(DEVIATION_DETAILS)}) (max_over_time("
+    '{job="eda-deviations", state="detected"} | label_format ts=`{{ unixEpoch __timestamp__ }}` | unwrap ts '
+    f"[{DEVIATION_LOOKBACK}])) * 1000"
 )
+# 1 per open deviation. The line with 0 keeps the State column in the table
+# while no deviation is open; the table leaves that line out.
+DEVIATION_OPEN = (
+    '(label_replace(eda_deviation_spec_operation, "deviation", "$1", "deviation_name", "(.+)") * 0 + 1) '
+    'or on () label_replace(vector(0), "deviation", "-", "", "")'
+)
+DASH_IF_EMPTY = [
+    {"type": "value", "options": {"{}": {"text": "-", "index": 0}}},
+    {"type": "special", "options": {"match": "null", "result": {"text": "-", "index": 1}}},
+    {"type": "special", "options": {"match": "empty", "result": {"text": "-", "index": 2}}},
+]
+deviation_table = {
+    "datasource": {"type": "datasource", "uid": "-- Mixed --"},
+    "description": "Configuration on a switch that differs from what EDA intends: where it is, what the switch runs, "
+    "what EDA wants there and the resource that it belongs to. A dash says that there is nothing. The table lists "
+    "the open deviations, and the ones that EDA found in the time range of the dashboard and that are resolved "
+    "since. Try scenario.sh drift, and scenario.sh reject to let EDA put its intent back. In the EDA UI a deviation "
+    "can also be accepted.",
+    "fieldConfig": {
+        "defaults": {
+            "custom": {"align": "left", "cellOptions": {"type": "auto"}, "filterable": False},
+            "mappings": DASH_IF_EMPTY,
+            # shown below the header while the table is empty
+            "noValue": "No deviation is open and none was found in this time range",
+        },
+        "overrides": [
+            override(
+                "State",
+                {
+                    "custom.width": 90,
+                    **COLOURED_TEXT,
+                    "mappings": [
+                        {"type": "value", "options": {"1": {"color": "orange", "index": 0, "text": "open"}}},
+                        {"type": "special", "options": {"match": "null", "result": {"color": "green", "index": 1, "text": "resolved"}}},
+                    ],
+                },
+            ),
+            # The name of a deviation starts with the switch: leaf1-67e9648acf8b...
+            override(
+                "Switch",
+                {
+                    "custom.width": 80,
+                    "mappings": [{"type": "regex", "options": {"pattern": "^(.+)-[0-9a-f]+$", "result": {"index": 0, "text": "$1"}}}],
+                },
+            ),
+            override("Detected", {"custom.width": 165}),
+        ]
+        + [override(title, {"custom.cellOptions": {"type": "auto", "wrapText": True}}) for title in DEVIATION_DETAILS.values()],
+    },
+    "gridPos": G,
+    "id": 88,
+    "options": {
+        "cellHeight": "sm",
+        "showHeader": True,
+        "sortBy": [{"desc": True, "displayName": "State"}, {"desc": True, "displayName": "Detected"}],
+    },
+    "targets": [table_query("A", DEVIATION_FOUND, ds=LOKI), table_query("B", DEVIATION_OPEN)],
+    "title": "Deviations",
+    "transformations": [
+        # Loki answers with a series per deviation and its details as labels:
+        # one table with a column for each label.
+        {"id": "labelsToFields", "filter": of_query("A"), "options": {"mode": "columns"}},
+        {"id": "merge", "filter": of_query("A"), "options": {}},
+        # One line per deviation, with what EDA told when it found it last.
+        {"id": "sortBy", "filter": of_query("A"), "options": {"fields": {}, "sort": [{"desc": False, "field": "Value #A"}]}},
+        {
+            "id": "groupBy",
+            "filter": of_query("A"),
+            "options": {
+                "fields": {
+                    "deviation": {"aggregations": [], "operation": "groupby"},
+                    "Value #A": {"aggregations": ["max"], "operation": "aggregate"},
+                    **{label: {"aggregations": ["lastNotNull"], "operation": "aggregate"} for label in DEVIATION_DETAILS},
+                }
+            },
+        },
+        {
+            "id": "organize",
+            "filter": of_query("B"),
+            "options": {
+                "excludeByName": {"Time": True, "deviation_name": True, "instance": True, "job": True, "namespace_name": True},
+                "renameByName": {"Value": "State"},
+            },
+        },
+        {"id": "joinByField", "options": {"byField": "deviation", "mode": "outerTabular"}},
+        # the open deviations, and the ones found in the time range of the dashboard
+        {
+            "id": "filterByValue",
+            "options": {
+                "type": "include",
+                "match": "any",
+                "filters": [
+                    {"fieldName": "State", "config": {"id": "greater", "options": {"value": 0}}},
+                    {"fieldName": "Value #A (max)", "config": {"id": "greaterOrEqual", "options": {"value": "$__from"}}},
+                ],
+            },
+        },
+        # without the line that only keeps the State column
+        {
+            "id": "filterByValue",
+            "options": {
+                "type": "exclude",
+                "match": "any",
+                "filters": [{"fieldName": "deviation", "config": {"id": "equal", "options": {"value": "-"}}}],
+            },
+        },
+        {
+            "id": "organize",
+            "options": {
+                "indexByName": {
+                    column: index
+                    for index, column in enumerate(["State", "deviation", *(f"{label} (lastNotNull)" for label in DEVIATION_DETAILS), "Value #A (max)"])
+                },
+                "renameByName": {
+                    "deviation": "Switch",
+                    "Value #A (max)": "Detected",
+                    **{f"{label} (lastNotNull)": title for label, title in DEVIATION_DETAILS.items()},
+                },
+            },
+        },
+        {"id": "convertFieldType", "options": {"conversions": [{"destinationType": "time", "targetField": "Detected"}], "fields": {}}},
+    ],
+    "type": "table",
+}
+
 alarm_log = log_panel(
     89,
     "Alarm log",
     "Alarms that EDA raised and cleared, without the ones of the simulated hardware. EDA publishes alarms to "
-    "Kafka, Alloy forwards them to Loki. Click a line for the description and the remedial action.",
+    "Kafka, Alloy forwards them to Loki. Click a line for the description, the probable cause and the remedial "
+    "action: they open at the side and stay open while the dashboard refreshes.",
     f'{{job="eda-alarms", type!~"{SIMULATOR_ALARMS}"}}',
+    wrap=True,
 )
 
 # --- switches -------------------------------------------------------------------
@@ -1748,7 +1893,7 @@ panels = [
     alarm_table,
     simulator_alarms,
     alarm_history,
-    deviation_log,
+    deviation_table,
     alarm_log,
     *node_panels,
     *interface_panels,
@@ -1973,8 +2118,8 @@ eda = grid(
     item(85, 0, 20, 12, 9),
     item(87, 12, 20, 8, 9),
     item(86, 20, 20, 4, 9),
-    item(88, 0, 29, 12, 9),
-    item(89, 12, 29, 12, 9),
+    item(88, 0, 29, 24, 7),
+    item(89, 0, 36, 24, 11),
 )
 
 switches = {

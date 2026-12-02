@@ -178,7 +178,7 @@ The dashboard is organized in tabs:
 | Tab      | Shows                                                                                                                                                                                  |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Fabric   | Key figures (fabric health, BGP sessions, ports, server traffic, EDA alarms, deviations, alerts), a live topology map, the switch faceplates, fabric throughput and every BGP session |
-| EDA      | What EDA knows of its intents: sync state and deviations per switch, health of the fabric and its links, virtual networks, bridge domains and routers, alarms and deviations as tables and logs |
+| EDA      | What EDA knows of its intents: sync state and deviations per switch, health of the fabric and its links, virtual networks, bridge domains and routers, the active alarms and the alarm log, and every deviation with what the switch runs and what EDA intends |
 | Switches | One row per selected switch with throughput, BGP, routes and MACs, network instances, ports, release, uptime, sync state, CPU and memory                                               |
 | Ports    | Traffic, packet, error and discard rates of the selected ports and a table of all managed ports with what they connect to                                                              |
 | EVPN     | The MAC table of the leaves with where each address points to, EVPN instances, ethernet segments, traffic per bridge domain and VXLAN traffic per remote VTEP                          |
@@ -201,9 +201,9 @@ Three kinds of logs arrive in Loki, all through [Alloy](charts/telemetry-stack/f
 
 * **Syslog of the switches**, `job="syslog"`. EDA configures the switches to send it with the [syslog configlet](manifests/common/0026_syslog.yaml), to the address of Alloy that `init.sh` fills in. SR Linux writes two kinds of messages, and Alloy tells them apart. *Events* report what happened: a port went down, a BGP session changed state, a commit succeeded. They get the labels `kind="event"` and `event` with the name of the event, such as `portDown`. *Traces* are the debug output of the SR Linux applications and get `kind="trace"`. EDA logs in to every switch all the time; the events of these sessions would bury everything else and get `kind="session"`.
 * **Alarms of EDA**, `job="eda-alarms"`: one line every time an alarm is raised or cleared, with its severity and type as labels.
-* **Deviations**, `job="eda-deviations"`: one line when EDA finds configuration on a switch that differs from its intent, with what the switch runs instead, and one when the deviation is gone.
+* **Deviations**, `job="eda-deviations"`: one line when EDA finds configuration on a switch that differs from its intent, with what the switch runs instead, and one when the deviation is gone. The running and the intended values and the EDA resource that the configuration belongs to are structured metadata, which the Deviations table of the EDA tab shows as columns.
 
-The Logs tab shows the events of the switches by default and can include the sessions and the traces. Alarms and deviations are on the EDA tab.
+The Logs tab shows the events of the switches by default and can include the sessions and the traces. Alarms and deviations are on the EDA tab. A click on a log line opens its details at the side of the list, where they stay open while the dashboard refreshes.
 
 ## Traffic generation
 
@@ -229,7 +229,7 @@ The rates show on the topology map and the throughput panels of the dashboard.
 | `./scenario.sh port-down` | EDA disables the uplink of leaf1 to spine1 | The port turns red on the topology and the faceplate, the fabric health drops, EDA raises alarms, the `PortDown` and `BGPSessionDown` alerts fire, the traffic moves to spine2 |
 | `./scenario.sh port-up` | EDA enables it again | Everything turns green again, the alarms clear |
 | `./scenario.sh drift` | A port of leaf2 to server1 is shut on the switch itself | EDA reports a deviation: the **Deviations** figure, the EDA tab with what the switch runs instead of the intent, the virtual networks turn degraded |
-| `./scenario.sh reject` | EDA undoes all deviations | The deviation is resolved, the port comes back |
+| `./scenario.sh reject` | EDA undoes all deviations | The deviation shows as resolved, the port comes back |
 | `./scenario.sh bgp-flap` | The BGP sessions of leaf1 are reset | Red markers on the graphs, the alarms that EDA raises and clears in the alarm log |
 | `./scenario.sh service-add` | EDA creates the virtual network `macvrf300` on VLAN 300 of all leaves; the servers get the VLAN and send traffic over it | The new virtual network and bridge domain on the EDA tab, its traffic and MAC addresses on the EVPN tab, blue markers for the commits |
 | `./scenario.sh congest` | The bridged flows send 16 Mbit/s each | The links that carry them turn red on the topology |

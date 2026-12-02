@@ -74,11 +74,11 @@ All scripts of the lab work on the EDA of the current `kubectl` context.
 
 EDA serves the web pages of the lab under its own address:
 
-| Service       | Address                                                 | Notes                                                 |
-| ------------- | ------------------------------------------------------- | ----------------------------------------------------- |
-| Grafana       | `${EDA_URL}/core/httpproxy/v1/grafana/d/eda-telemetry`  | The dashboard. Anonymous access, no login needed      |
-| Prometheus    | `${EDA_URL}/core/httpproxy/v1/prometheus/query`         | Queries, alerts, and the rules under **Status**       |
-| Control panel | `${EDA_URL}/core/httpproxy/v1/control-panel/`           | Shuts ports on the switches, see [below](#scenarios)  |
+| Service       | Address                                                 | Notes                                                         |
+| ------------- | ------------------------------------------------------- | ------------------------------------------------------------- |
+| Grafana       | `${EDA_URL}/core/httpproxy/v1/grafana/d/eda-telemetry`  | The dashboard. Anonymous access, no login needed              |
+| Prometheus    | `${EDA_URL}/core/httpproxy/v1/prometheus/query`         | Queries, alerts, and the rules under **Status**               |
+| Control panel | `${EDA_URL}/core/httpproxy/v1/control-panel/`           | Shuts ports and sets the traffic, see [below](#control-panel) |
 
 The `eda-telemetry` namespace in the EDA UI shows the fabric, the virtual networks and all other resources of the lab.
 
@@ -218,7 +218,7 @@ A freshly deployed lab carries no traffic. `traffic.sh` starts and stops iperf3 
 | `./traffic.sh stop`           | Stops all traffic                                                                       |
 | `./traffic.sh status`         | Shows which servers send traffic                                                        |
 
-The rates show on the topology map and the throughput panels of the dashboard.
+The rates show on the topology map and the throughput panels of the dashboard. The [control panel](#control-panel) starts, stops and sets the same flows with buttons and sliders.
 
 ## Scenarios
 
@@ -238,11 +238,24 @@ The rates show on the topology map and the throughput panels of the dashboard.
 
 `port-down`, `port-up` and `drift` take a switch and a port, such as `./scenario.sh port-down spine2 ethernet-1/3`.
 
-The **control panel** is the same change as `drift` with a mouse: a web page that shuts and enables a port on a switch with a JSON-RPC request, behind the back of EDA.
+## Control panel
+
+The control panel is a web page for what `traffic.sh` and the `drift` scenario do on the command line. EDA serves it at `${EDA_URL}/core/httpproxy/v1/control-panel/`.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/control-panel-dark.webp">
+  <img alt="The control panel: a port that is shut down with its JSON-RPC request, and the traffic flows with their rates" src="docs/control-panel-light.webp">
+</picture>
+
+**Port control** shuts or enables a port on a switch itself, with a JSON-RPC request behind the back of EDA, as `./scenario.sh drift` does. The dots show the state of the ports as the switches report it: of the port that you shut, and of the port at the other end, which loses its link. The JSON-RPC inspector shows the request and the answer of the switch. EDA reports the change as a deviation until the port is enabled again or `./scenario.sh reject` puts the intent back.
+
+**Traffic** starts and stops the flows, one by one or all at once, and sets their rate with a slider, up to 20 Mbit/s per flow. Next to the rate that is set, it shows what the servers send. The page works on the same iperf3 clients as `traffic.sh`: it shows a flow that the script started with its rate, the script reports a rate that the page set, and where both change a flow the later change stays. A flow that is started again goes on at the rate that it had. `./scenario.sh reset` puts the bridged or the routed flows back to 1.6 Mbit/s when one of them runs at another rate.
+
+The page is static: [configs/control-panel/page](configs/control-panel/page), with the switches and ports that it offers in `switches.json`. nginx serves it and passes its requests on, JSON-RPC to the switches and the requests for traffic to the servers. Each server runs a traffic agent for them, [configs/servers/traffic-agent.py](configs/servers/traffic-agent.py), a small HTTP service that starts and stops the iperf3 clients of the server.
 
 ## Smoke test
 
-[tools/smoke-test.mjs](tools/smoke-test.mjs) checks a deployed lab: the fabric as EDA and the switches report it, traffic, the MAC tables, logs, alarms, deviations, alerts, every tab of the dashboard and the labels of the topology map. It runs the `port-down` and `drift` scenarios and repairs them again, and works with both variants of the lab.
+[tools/smoke-test.mjs](tools/smoke-test.mjs) checks a deployed lab: the fabric as EDA and the switches report it, traffic, the MAC tables, logs, alarms, deviations, alerts, every tab of the dashboard, the labels of the topology map and the control panel. It runs the `port-down` and `drift` scenarios and repairs them again, stops and starts a flow in the control panel, and works with both variants of the lab.
 
 ```bash
 npm ci --prefix tools
@@ -312,6 +325,23 @@ kubectl -n eda-system get exports.prom.eda.nokia.com
 ```
 
 `./scenario.sh status` tells what EDA itself reports about the lab.
+
+</details>
+
+<details>
+<summary><b>Control panel: a server or a switch does not answer</b></summary>
+
+The control panel reaches the switches and the traffic agents of the servers at the addresses that `init.sh` found. In the digital twin they change when a switch or a server restarts: run `init.sh` again, which also starts the traffic agents.
+
+In the containerlab variant the servers start their traffic agent when containerlab deploys them. In a lab that was deployed before the agent was part of it, start it by hand:
+
+```bash
+for server in server1 server2 server3 server4; do
+    docker exec "clab-eda-st-${server}" python3 /configs/traffic-agent.py -D
+done
+```
+
+`traffic.sh` works without the agents.
 
 </details>
 

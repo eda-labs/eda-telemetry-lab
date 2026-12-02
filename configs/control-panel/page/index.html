@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Control panel - EDA telemetry lab</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="stylesheet" href="panel.css">
+  <script src="panel.js"></script>
+</head>
+
+<body>
+  <div class="page">
+    <header class="top">
+      <div class="brand">
+        <img src="logo.svg" alt="Nokia EDA" width="38" height="40">
+        <h1>Control panel</h1>
+      </div>
+      <div class="tools">
+        <a class="button" href="../grafana/d/eda-telemetry" target="_blank" rel="noopener">Dashboard</a>
+        <button class="button icon" id="theme" type="button" title="Dark or light theme"
+          aria-label="Switch between the dark and the light theme">
+          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M4.9 19.1l2.2-2.2M16.9 7.1l2.2-2.2" />
+          </svg>
+          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 3a9 9 0 1 0 6 11 7 7 0 0 1-6-11z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="columns">
+      <section class="card" aria-labelledby="ports-title">
+        <div class="card-head">
+          <h2 id="ports-title">Port control</h2>
+          <p>Shut or enable a port on a switch itself, with a JSON-RPC request behind the back of EDA. EDA reports
+            the change as a deviation, which <code>./scenario.sh reject</code> undoes.</p>
+        </div>
+        <div class="card-part">
+          <div class="label">Switch</div>
+          <div class="choices narrow" id="switches" role="group" aria-label="Switch"></div>
+        </div>
+        <div class="card-part">
+          <div class="label">Port <span class="chip" id="port-state" data-state="unknown">No answer</span></div>
+          <div class="choices" id="ports" role="group" aria-label="Port"></div>
+          <ul class="legend" aria-label="What the dots tell">
+            <li data-state="up"><span class="dot"></span>up</li>
+            <li data-state="down"><span class="dot"></span>enabled, link down</li>
+            <li data-state="shut"><span class="dot"></span>shut down</li>
+            <li data-state="unknown"><span class="dot"></span>no answer</li>
+          </ul>
+        </div>
+        <div class="card-part actions">
+          <button class="button danger" id="shut" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v8M6.5 7a8 8 0 1 0 11 0M4 4l16 16" />
+            </svg>
+            Shut down
+          </button>
+          <button class="button good" id="enable" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v8M6.5 7a8 8 0 1 0 11 0" />
+            </svg>
+            Enable
+          </button>
+          <button class="button last" id="toggle-json" type="button" aria-controls="inspector" aria-expanded="false">
+            <span class="braces" aria-hidden="true">{ }</span>
+            <span id="toggle-json-text">Show JSON</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="traffic-title">
+        <div class="card-head">
+          <h2 id="traffic-title">Traffic <span class="chip" id="servers-state" data-state="unknown">Checking</span></h2>
+          <p>iperf3 traffic between the servers, the same flows as <code>./traffic.sh</code> starts, with 8 TCP
+            streams each. Start and stop a flow, and set its rate with the slider.</p>
+        </div>
+        <div class="card-part">
+          <div id="all-flows"></div>
+          <hr>
+          <div class="flows" id="flows"></div>
+        </div>
+      </section>
+    </main>
+
+    <section class="card" id="inspector" aria-labelledby="inspector-title" hidden>
+      <div class="card-head">
+        <h2 id="inspector-title">JSON-RPC inspector</h2>
+        <code class="url" id="json-url"></code>
+      </div>
+      <div class="panes">
+        <div class="pane">
+          <span class="chip" data-state="request">Request</span>
+          <pre id="json-request"></pre>
+        </div>
+        <div class="pane">
+          <span class="chip" data-state="up">Response</span>
+          <pre id="json-response"></pre>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+
+</html>

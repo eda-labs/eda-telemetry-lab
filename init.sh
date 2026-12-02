@@ -28,6 +28,7 @@ CLAB_TOPOLOGY=eda-st.clab.yaml
 # Node profile of the simulated switches, as in cx/topology/lab-topo.yaml.
 CX_NODE_PROFILE=srlinux-ghcr-26.7.1
 SWITCHES="leaf1 leaf2 leaf3 leaf4 spine1 spine2"
+SERVERS="server1 server2 server3 server4"
 
 EDA_URL=${EDA_URL:-}
 EDA_URL=${EDA_URL%/}
@@ -230,26 +231,55 @@ fi
 # --- control panel ---------------------------------------------------------------
 
 step "Deploying the control panel"
-# The page lets you shut ports on the switches themselves. It needs their
-# management addresses.
-sed_args=()
-for node in ${SWITCHES}; do
-    if [ "${VARIANT}" = cx ]; then
-        address=$(kubectl -n "${LAB_NS}" get targetnode "${node}" -o jsonpath='{.spec.address}')
-    else
+# The web server of the page passes requests on to the switches and to the
+# traffic agents of the servers, at their management addresses.
+node_address() {
+    local node=$1 address
+    if [ "${VARIANT}" != cx ]; then
         # the mgmt-ipv4 of the node in the containerlab topology
         address=$(awk -v node="${node}:" '$1 == node {found = 1} found && $1 == "mgmt-ipv4:" {print $2; exit}' "${CLAB_TOPOLOGY}")
+    elif [[ "${node}" == server* ]]; then
+        address=$(kubectl -n "${CORE_NS}" get pods -l "cx-node-namespace=${LAB_NS},cx-pod-name=${node}" \
+            -o jsonpath='{.items[0].status.podIP}' 2>/dev/null || true)
+    else
+        address=$(kubectl -n "${LAB_NS}" get targetnode "${node}" -o jsonpath='{.spec.address}')
     fi
     if [ -z "${address}" ]; then
         fail "no management address found for ${node}."
     fi
-    sed_args+=(-e "s/__${node}_addr__/${address}/g")
+    echo "${address}"
+}
+mkdir "${RENDERED}/page" "${RENDERED}/nginx"
+cp configs/control-panel/page/* "${RENDERED}/page"
+cp configs/control-panel/nginx.conf "${RENDERED}/nginx/control-panel.conf"
+{
+    echo "# Written by init.sh: where the control panel finds the switches and the servers."
+    echo "map \$switch \$switch_address {"
+    for node in ${SWITCHES}; do
+        address=$(node_address "${node}")
+        echo "    ${node} ${address};"
+    done
+    echo "}"
+    echo "map \$server \$server_address {"
+    for node in ${SERVERS}; do
+        address=$(node_address "${node}")
+        echo "    ${node} ${address};"
+    done
+    echo "}"
+} >"${RENDERED}/nginx/addresses.conf"
+# The flows that the page lists are the ones of traffic.sh.
+bash traffic.sh flows | awk '
+    BEGIN { print "[" }
+    {
+        printf "%s  {\"group\": \"%s\", \"service\": \"%s\", \"client\": \"%s\", \"server\": \"%s\", \"address\": \"%s\", \"port\": %s}", \
+            (NR > 1 ? ",\n" : ""), $1, $2, $3, $4, $5, $6
+    }
+    END { print "\n]" }' >"${RENDERED}/page/flows.json"
+for configmap in control-panel:page control-panel-nginx:nginx; do
+    kubectl -n "${LAB_NS}" create configmap "${configmap%%:*}" --dry-run=client -o yaml \
+        --from-file="${RENDERED}/${configmap##*:}" |
+        kubectl apply -f - | indent_out
 done
-sed "${sed_args[@]}" configs/control-panel/index.tmpl.html >"${RENDERED}/index.html"
-kubectl -n "${LAB_NS}" create configmap control-panel --dry-run=client -o yaml \
-    --from-file=index.html="${RENDERED}/index.html" \
-    --from-file=nginx.conf=configs/control-panel/nginx.conf |
-    kubectl apply -f - | indent_out
 # Earlier versions of the lab ran the control panel as a single pod.
 kubectl -n "${LAB_NS}" delete --ignore-not-found \
     pod/control-panel configmap/control-panel-index-html configmap/control-panel-nginx-conf | indent_out

@@ -58,4 +58,4 @@ Open [eda-st.clab.yaml](../eda-st.clab.yaml) in the [containerlab app](https://c
 
 * The switches run outside of the cluster. `init.sh` points their syslog at the load balancer address of Alloy and adds a [static route](../manifests/clab/0008_mgmt_route_to_k8s.yaml) to it through the containerlab host. Set `K8S_LB_PREFIX` to route a whole prefix instead, such as the address pool of the load balancer.
 * The LAGs and links to the servers are EDA resources in [manifests/clab](../manifests/clab). In the digital twin the topology creates them.
-* containerlab configures the servers with the scripts in [configs/servers](../configs/servers) when it starts them.
+* containerlab configures the servers with the scripts in [configs/servers](../configs/servers) when it starts them. The scripts also start the traffic agent that the control panel talks to.

@@ -27,9 +27,14 @@ for server in ${SERVERS}; do
 done
 
 for server in ${SERVERS}; do
-    # A second run of init.sh leaves a server that has its bond alone.
+    # containerlab mounts configs/servers at /configs. The scripts start the
+    # traffic agent from there.
+    node_exec "${server}" sh -c 'mkdir -p /configs && cat >/configs/traffic-agent.py' <configs/servers/traffic-agent.py
+    # A second run of init.sh leaves a server that has its bond alone and
+    # starts its traffic agent again, which may have changed.
     if node_exec "${server}" ip link show bond0 </dev/null >/dev/null 2>&1; then
         echo "${server} is configured already"
+        node_exec "${server}" python3 /configs/traffic-agent.py -D </dev/null
         continue
     fi
     echo "Configuring ${server}"

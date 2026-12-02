@@ -179,7 +179,7 @@ service_remove() {
 }
 
 reset() {
-    local name members enabled index
+    local name members enabled index group
     # Enable the ports that are disabled in EDA.
     while read -r name members; do
         index=0
@@ -197,10 +197,13 @@ reset() {
     if kubectl -n "${LAB_NS}" get virtualnetworks.services.eda.nokia.com macvrf300 >/dev/null 2>&1; then
         service_remove
     fi
-    # Back to the normal rate after "congest".
-    if bash traffic.sh status | grep '^l2:' | grep -qv -e '8 x 200Kbit/s' -e 'idle$'; then
-        bash traffic.sh start l2
-    fi
+    # Back to the normal rate where a flow runs at another one, after "congest"
+    # or a change in the control panel.
+    for group in l2 l3; do
+        if bash traffic.sh status | grep "^${group}:" | grep -qv -e '8 x 200Kbit/s' -e 'idle$'; then
+            bash traffic.sh start "${group}"
+        fi
+    done
 }
 
 status() {

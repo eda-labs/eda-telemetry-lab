@@ -1,0 +1,56 @@
+[
+  {
+    "name": "leaf1",
+    "ports": [
+      { "name": "ethernet-1/1", "peer": "server1" },
+      { "name": "ethernet-1/2", "peer": "server2" },
+      { "name": "ethernet-1/49", "peer": "spine1" },
+      { "name": "ethernet-1/50", "peer": "spine2" }
+    ]
+  },
+  {
+    "name": "leaf2",
+    "ports": [
+      { "name": "ethernet-1/1", "peer": "server1" },
+      { "name": "ethernet-1/2", "peer": "server2" },
+      { "name": "ethernet-1/49", "peer": "spine1" },
+      { "name": "ethernet-1/50", "peer": "spine2" }
+    ]
+  },
+  {
+    "name": "leaf3",
+    "ports": [
+      { "name": "ethernet-1/1", "peer": "server3" },
+      { "name": "ethernet-1/2", "peer": "server4" },
+      { "name": "ethernet-1/49", "peer": "spine1" },
+      { "name": "ethernet-1/50", "peer": "spine2" }
+    ]
+  },
+  {
+    "name": "leaf4",
+    "ports": [
+      { "name": "ethernet-1/1", "peer": "server3" },
+      { "name": "ethernet-1/2", "peer": "server4" },
+      { "name": "ethernet-1/49", "peer": "spine1" },
+      { "name": "ethernet-1/50", "peer": "spine2" }
+    ]
+  },
+  {
+    "name": "spine1",
+    "ports": [
+      { "name": "ethernet-1/1", "peer": "leaf1" },
+      { "name": "ethernet-1/2", "peer": "leaf2" },
+      { "name": "ethernet-1/3", "peer": "leaf3" },
+      { "name": "ethernet-1/4", "peer": "leaf4" }
+    ]
+  },
+  {
+    "name": "spine2",
+    "ports": [
+      { "name": "ethernet-1/1", "peer": "leaf1" },
+      { "name": "ethernet-1/2", "peer": "leaf2" },
+      { "name": "ethernet-1/3", "peer": "leaf3" },
+      { "name": "ethernet-1/4", "peer": "leaf4" }
+    ]
+  }
+]

@@ -1,5 +1,6 @@
-// Smoke test of the deployed lab: telemetry, logs, alarms, deviations, alerts
-// and the dashboard. Works with the containerlab and the CX variant.
+// Smoke test of the deployed lab: telemetry, logs, alarms, deviations, alerts,
+// the dashboard and the control panel. Works with the containerlab and the CX
+// variant.
 //
 // usage: EDA_URL=https://eda.example.com:9443 node tools/smoke-test.mjs
 //
@@ -10,8 +11,10 @@
 //   TIMEOUT          seconds to wait for the fabric to converge, default 600
 //
 // The test changes the fabric and repairs it again: it disables an uplink in
-// EDA and shuts a port on a switch, to see both arrive in the telemetry.
-// Screenshots of the dashboard tabs go to tools/smoke-test-results.
+// EDA and shuts a port on a switch, to see both arrive in the telemetry. In the
+// control panel it stops a flow and starts it again.
+// Screenshots of the dashboard tabs and the control panel go to
+// tools/smoke-test-results.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -25,7 +28,9 @@ if (!process.env.EDA_URL) {
   console.error("Set EDA_URL to the address of EDA, for example EDA_URL=https://eda.example.com:9443");
   process.exit(2);
 }
-const GRAFANA = `${process.env.EDA_URL.replace(/\/$/, "")}/core/httpproxy/v1/grafana`;
+const EDA = process.env.EDA_URL.replace(/\/$/, "");
+const GRAFANA = `${EDA}/core/httpproxy/v1/grafana`;
+const CONTROL_PANEL = `${EDA}/core/httpproxy/v1/control-panel/`;
 const TIMEOUT = Number(process.env.TIMEOUT ?? 600) * 1000;
 const DASHBOARD = "eda-telemetry";
 // The tabs and a viewport height that shows each of them without scrolling.
@@ -37,6 +42,7 @@ const BGP_SESSIONS = 16; // 8 inter-switch links, counted on both ends
 const CABLED_PORTS = 32; // 16 inter-switch and 8 server ports, 8 LAGs
 const VIRTUAL_NETWORKS = 2; // macvrf1001 and ipvrf2001
 const LEARNT_MACS = 16; // 4 servers x 2 VLANs, each learnt on 2 leaves
+const FLOWS = 4; // two bridged and two routed, as traffic.sh starts them
 const RATE_LABELS = 32; // both ends of the 16 links on the topology map
 
 const failures = [];
@@ -244,6 +250,53 @@ for (const [tab, height] of Object.entries(TABS)) {
   );
   if (tab === "Fabric") await checkRateLabels();
 }
+
+// --- control panel ---------------------------------------------------------------
+// The page asks the switches for the state of their ports and the traffic
+// agents of the servers for their flows.
+const panelErrors = [];
+const panel = await browser.newPage({ viewport: { width: 1500, height: 1000 }, ignoreHTTPSErrors: true });
+panel.on("pageerror", (error) => panelErrors.push(`page error: ${error.message}`));
+panel.on("console", (message) => {
+  if (message.type() === "error") panelErrors.push(message.text());
+});
+await panel.goto(CONTROL_PANEL, { waitUntil: "load" });
+await panel.waitForTimeout(8000);
+const shown = await panel.evaluate(() => ({
+  switches: [...document.querySelectorAll("#switches .choice")].map((button) => button.dataset.state),
+  flows: [...document.querySelectorAll("#flows .flow:not([hidden])")].map((flow) => flow.dataset.state),
+}));
+check(
+  `control panel: all ports of ${SWITCHES} switches up`,
+  shown.switches.length === SWITCHES && shown.switches.every((state) => state === "up") && panelErrors.length === 0,
+  [shown.switches.join(" "), ...new Set(panelErrors)].join("; ")
+);
+check(
+  `control panel: ${FLOWS} flows sending`,
+  shown.flows.length === FLOWS && shown.flows.every((state) => state === "sending"),
+  shown.flows.join(" ")
+);
+// Stops a flow and starts it again, through the traffic agent of its server.
+const flow = panel.locator("#flows .flow:not([hidden])").first();
+const flowElement = await flow.elementHandle();
+const flowReaches = (state) =>
+  panel
+    .waitForFunction(([element, wanted]) => element.dataset.state === wanted, [flowElement, state], { timeout: 30000 })
+    .then(() => true)
+    .catch(() => false);
+await flow.locator("button.stop").click();
+const stopped = await flowReaches("idle");
+await flow.locator("button.start").click();
+const started = await flowReaches("sending");
+check("control panel: stops and starts a flow", stopped && started, `stopped: ${stopped}, sends again: ${started}`);
+// Enabling a port that is up changes nothing on the switch.
+await panel.click("#enable");
+await panel
+  .waitForFunction(() => document.getElementById("json-response").textContent.includes("jsonrpc"), null, { timeout: 20000 })
+  .catch(() => {});
+const answer = (await panel.textContent("#json-response")).replace(/\s+/g, " ");
+check("control panel: a switch takes a JSON-RPC request", answer.includes('"result"') && !answer.includes('"error"'), answer);
+await panel.screenshot({ path: path.join(results, "control-panel.png"), fullPage: true });
 await browser.close();
 await http.dispose();
 

@@ -24,3 +24,7 @@ ip link add link bond0 name bond0.201 type vlan id 201
 ip link set bond0.201 up
 ip addr add 10.20.1.3/24 dev bond0.201
 ip route add 10.20.2.0/24 via 10.20.1.254
+
+# The traffic agent: the control panel starts and stops the iperf3 clients of
+# the server through it.
+python3 /configs/traffic-agent.py -D

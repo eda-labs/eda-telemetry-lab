@@ -16,13 +16,16 @@
 #   ./traffic.sh start l2 2M      16 Mbit/s per bridged flow, links turn red
 #   ./traffic.sh stop
 #   ./traffic.sh status
+#
+# The control panel of the lab starts and stops the same flows, through the
+# traffic agent of the servers: configs/servers/traffic-agent.py.
 
 set -eu
 cd "$(dirname "$0")"
 . scripts/common.sh
 
 usage() {
-    sed -n '5,18p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '5,21p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
 }
 
@@ -50,12 +53,22 @@ flows() {
     esac
 }
 
+# All flows for the control panel, which init.sh hands them to: group, virtual
+# network, client, server, address and port of the server.
+list() {
+    local group
+    for group in l2:macvrf1001 l3:ipvrf2001 new:macvrf300; do
+        flows "${group%%:*}" | sed "s/^/${group%%:*} ${group##*:} /"
+    done
+}
+
 start() {
     local group=$1 rate=$2 client server address port
     while read -r client server address port; do
         echo "starting traffic from ${client} to ${server} (${address}) at 8 x ${rate}bit/s"
         # iperf3 runs for a day at most (-t 86400). It sends one packet per
-        # write (-l 1400), which gives an even rate.
+        # write (-l 1400), which gives an even rate. The control panel reads
+        # the rate of the last second from the log.
         node_exec "${client}" bash -s -- "${address}" "${port}" "${rate}" <<'EOF' || echo "  ${server} does not accept the traffic" >&2
 address=$1 port=$2 rate=$3
 # Replace the flow when it is already running. The iperf3 server needs a
@@ -64,7 +77,7 @@ if pkill -f "[i]perf3 -c ${address} "; then
     sleep 2
 fi
 for attempt in 1 2 3 4 5; do
-    nohup iperf3 -c "${address}" -p "${port}" -t 86400 -i 1 -P 8 -b "${rate}" -l 1400 >"/tmp/iperf3-${port}.log" 2>&1 &
+    nohup iperf3 -c "${address}" -p "${port}" -t 86400 -i 1 -P 8 -b "${rate}" -l 1400 --forceflush >"/tmp/iperf3-${port}.log" 2>&1 &
     sleep 2
     if pgrep -f "[i]perf3 -c ${address} " >/dev/null; then
         exit 0
@@ -101,6 +114,10 @@ status() {
 action=${1:-}
 case "${action}" in
     start | stop | status) ;;
+    flows)
+        list
+        exit
+        ;;
     *) usage ;;
 esac
 group=${2:-all}

@@ -30,3 +30,7 @@ ip route add 10.20.2.0/24 via 10.20.1.254
 iperf3 -s -p 5201 -D
 iperf3 -s -p 5202 -D
 iperf3 -s -p 5203 -D
+
+# The traffic agent: the control panel starts and stops the iperf3 clients of
+# the server through it.
+python3 /configs/traffic-agent.py -D

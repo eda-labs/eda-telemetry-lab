@@ -1,3 +1,11 @@
+# The switches send the messages of informational level and above to Alloy,
+# which labels them and writes them to Loki, see
+# charts/telemetry-stack/files/alloy/config.alloy.
+#
+# init.sh fills in the address of Alloy: its address in the cluster for the
+# simulated switches of the CX variant, the address of its load balancer for
+# the switches of containerlab. The management network of a switch resolves
+# no names of the cluster.
 apiVersion: config.eda.nokia.com/v1
 kind: Configlet
 metadata:
@@ -11,7 +19,7 @@ spec:
               "network-instance": "mgmt",
               "remote-server": [
                   {
-                      "host": "alloy.eda-telemetry.svc.cluster.local",
+                      "host": "__ALLOY_ADDRESS__",
                       "transport": "udp",
                       "remote-port": 1514,
                       "facility": [

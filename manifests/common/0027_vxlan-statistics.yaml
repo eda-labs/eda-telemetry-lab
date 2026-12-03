@@ -1,0 +1,19 @@
+# SR Linux counts the traffic of a VXLAN tunnel only when asked to. The
+# counters feed the "VXLAN traffic per remote VTEP" panel of the dashboard.
+apiVersion: config.eda.nokia.com/v1
+kind: Configlet
+metadata:
+  name: vxlan-statistics
+  namespace: eda-telemetry
+spec:
+  configs:
+    - path: .tunnel.vxlan-tunnel.statistics
+      operation: Create
+      config: |-
+        {
+            "admin-state": "enable"
+        }
+  endpointSelectors:
+    - eda.nokia.com/role=leaf
+  operatingSystem: srl
+  priority: 0

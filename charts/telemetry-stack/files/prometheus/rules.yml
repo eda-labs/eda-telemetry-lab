@@ -1,0 +1,212 @@
+# Recording rules shared by the Grafana dashboard and the alert rules.
+groups:
+  - name: fabric
+    interval: 5s
+    rules:
+      # The BGP sessions that the fabric needs: 1 established, 0 not. They come
+      # from the DefaultBGPPeer resources of EDA, which also exist while a
+      # session is down. The resource name tells the switch, its port and the
+      # peer: isl-unnumbered-ipv6-leaf1-ethernet-1-49-spine1-ethernet-1-1
+      - record: fabric:bgp:session_established
+        expr: |
+          label_replace(
+            label_replace(
+              label_replace(
+                eda_defaultbgppeer_status_sessionState,
+                "node_name", "$1", "defaultbgppeer_name", "isl-unnumbered-ipv6-(.+)-ethernet-\\d+-\\d+-.+-ethernet-\\d+-\\d+"
+              ),
+              "interface_name", "ethernet-$1/$2", "defaultbgppeer_name", "isl-unnumbered-ipv6-.+-ethernet-(\\d+)-(\\d+)-.+-ethernet-\\d+-\\d+"
+            ),
+            "peer", "$1", "defaultbgppeer_name", "isl-unnumbered-ipv6-.+-ethernet-\\d+-\\d+-(.+)-ethernet-\\d+-\\d+"
+          )
+
+      # What a cabled port connects to, as the peer label.
+      - record: fabric:ethernet:peer
+        expr: |
+          # inter-switch links: the peer of the BGP session on the port
+          group by (namespace_name, node_name, interface_name, peer) (fabric:bgp:session_established)
+          # The servers are not known to EDA and send no LLDP: this is how
+          # the lab cables them, in eda-st.clab.yaml and cx/topology/lab-topo.yaml.
+          or group by (namespace_name, node_name, interface_name, peer) (
+            label_replace(node_srl_interface_admin_state{node_name=~"leaf[12]", interface_name="ethernet-1/1"}, "peer", "server1", "", "")
+            or label_replace(node_srl_interface_admin_state{node_name=~"leaf[12]", interface_name="ethernet-1/2"}, "peer", "server2", "", "")
+            or label_replace(node_srl_interface_admin_state{node_name=~"leaf[34]", interface_name="ethernet-1/1"}, "peer", "server3", "", "")
+            or label_replace(node_srl_interface_admin_state{node_name=~"leaf[34]", interface_name="ethernet-1/2"}, "peer", "server4", "", "")
+          )
+
+      # The ports and LAGs that EDA manages, with what they connect to as the
+      # peer label. The Prometheus exporter of EDA only exports the managed
+      # ports, see manifests/common/0020_prom_exporters.yaml. Multiply a port
+      # metric with this rule to add the peer:
+      #   node_srl_interface_traffic_rate_in_bps
+      #     * on (namespace_name, node_name, interface_name) group_left (peer) fabric:port:peer
+      - record: fabric:port:peer
+        expr: |
+          fabric:ethernet:peer
+          # a LAG connects to what its member ports connect to
+          or group by (namespace_name, node_name, interface_name, peer) (
+            node_srl_interface_lag_member_oper_state
+            * on (namespace_name, node_name, member_name) group_left (peer)
+            label_replace(fabric:ethernet:peer, "member_name", "$1", "interface_name", "(.+)")
+          )
+
+      # Managed ports that are down, per switch.
+      - record: fabric:port:down
+        expr: |
+          count by (namespace_name, node_name) (node_srl_interface_oper_state{interface_name=~"ethernet-.+"} == 0)
+          or on (namespace_name, node_name)
+          0 * count by (namespace_name, node_name) (node_srl_interface_oper_state{interface_name=~"ethernet-.+"})
+
+      # BGP sessions that are not established, per switch.
+      - record: fabric:bgp:sessions_down
+        expr: |
+          count by (namespace_name, node_name) (fabric:bgp:session_established == 0)
+          or on (namespace_name, node_name)
+          0 * count by (namespace_name, node_name) (fabric:bgp:session_established)
+
+      # 1 for a switch that EDA is in sync with, 0 otherwise.
+      - record: fabric:node:synced
+        expr: |
+          max by (namespace_name, node_name) (
+            label_replace(eda_toponode_status_node_state == bool 1, "node_name", "$1", "toponode_name", "(.+)")
+          )
+
+      # Deviations per switch: configuration on the switch that differs from
+      # what EDA intends. The name of a deviation starts with the switch.
+      - record: fabric:node:deviations
+        expr: |
+          count by (namespace_name, node_name) (
+            label_replace(eda_deviation_spec_operation, "node_name", "$1", "deviation_name", "(.+)-[0-9a-f]+")
+          )
+          or on (namespace_name, node_name)
+          0 * fabric:node:synced
+
+      # Problems per switch: managed ports down, BGP sessions not established,
+      # deviations, and 1 when EDA is not in sync with the switch. 0 means
+      # healthy. Drives the status colour of the switch pickers.
+      - record: fabric:node:problems
+        expr: |
+          sum by (namespace_name, node_name) (
+            label_replace(fabric:port:down, "problem", "ports", "", "")
+            or label_replace(fabric:bgp:sessions_down, "problem", "bgp", "", "")
+            or label_replace(fabric:node:deviations, "problem", "deviations", "", "")
+            or label_replace(1 - fabric:node:synced, "problem", "sync", "", "")
+          )
+
+      # The system address of each switch, which is its VTEP. Join a metric
+      # that has a vtep_address label with it to get the switch as "remote":
+      #   ... * on (namespace_name, vtep_address) group_left (remote) fabric:vtep:node
+      - record: fabric:vtep:node
+        expr: |
+          group by (namespace_name, vtep_address, remote) (
+            label_replace(
+              label_replace(
+                node_srl_network_instance_oper_state{network_instance_name="default", router_id!=""},
+                "vtep_address", "$1", "router_id", "(.+)"
+              ),
+              "remote", "$1", "node_name", "(.+)"
+            )
+          )
+
+      # Active EDA alarms with their origin. The simulated switches have no
+      # fans, power supplies or transceivers, which EDA reports as alarms as it
+      # would for hardware: origin="simulator". Everything else is
+      # origin="network".
+      - record: eda:alarm:active
+        expr: |
+          label_replace(
+            eda_alarm_severity{type=~"FanTrayFailure|PowerSupplyFailure|InterfaceTransceiverDown"},
+            "origin", "simulator", "", ""
+          )
+          or
+          label_replace(
+            eda_alarm_severity{type!~"FanTrayFailure|PowerSupplyFailure|InterfaceTransceiverDown"},
+            "origin", "network", "", ""
+          )
+
+  # Alerts of the lab, next to the alarms that EDA raises itself. The Alerts
+  # panel of the dashboard and Alerting > Alert rules in Grafana show them;
+  # there is no Alertmanager, so nobody is notified.
+  - name: fabric-alerts
+    interval: 5s
+    rules:
+      - alert: FabricHealthDegraded
+        expr: eda_fabric_status_health < 100
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Fabric {{ $labels.fabric_name }}: EDA health score at {{ $value }}"
+
+      # operationalState: 1 up, 0 down, 2 degraded, 3 unknown.
+      - alert: VirtualNetworkDown
+        expr: eda_virtualnetwork_status_operationalState == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Virtual network {{ $labels.virtualnetwork_name }} is down"
+
+      - alert: VirtualNetworkDegraded
+        expr: eda_virtualnetwork_status_operationalState > 1
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Virtual network {{ $labels.virtualnetwork_name }} is degraded: {{ with printf `eda_virtualnetwork_status_numSubinterfacesOperDown{virtualnetwork_name=%q}` $labels.virtualnetwork_name | query }}{{ . | first | value }}{{ end }} subinterface(s) down"
+
+      - alert: BGPSessionDown
+        expr: fabric:bgp:sessions_down > 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node_name }}: {{ $value }} BGP session(s) not established"
+
+      - alert: PortDown
+        expr: fabric:port:down > 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node_name }}: {{ $value }} managed port(s) down"
+
+      # A commit takes a few seconds, during which a switch is not "Synced".
+      - alert: NodeNotInSync
+        expr: fabric:node:synced == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "EDA is not in sync with {{ $labels.node_name }}"
+
+      - alert: ConfigurationDeviation
+        expr: fabric:node:deviations > 0
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node_name }}: {{ $value }} deviation(s) from the configuration that EDA intends"
+
+      - alert: PortErrors
+        expr: |
+          sum by (namespace_name, node_name, interface_name) (
+            increase(node_srl_interface_statistics_in_error_packets_total[1m])
+            + increase(node_srl_interface_statistics_out_error_packets_total[1m])
+            + increase(node_srl_interface_statistics_in_discarded_packets_total[1m])
+            + increase(node_srl_interface_statistics_out_discarded_packets_total[1m])
+          ) > 10
+        # A burst of errors, as at the start of many flows, stays pending.
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node_name }} {{ $labels.interface_name }}: {{ $value }} errored or discarded packets in the last minute"
+
+      - alert: HighCPU
+        expr: max by (namespace_name, node_name) (node_srl_platform_control_cpu_total_instant) > 80
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node_name }}: CPU at {{ $value }}%"

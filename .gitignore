@@ -4,12 +4,8 @@ clab-eda-st
 *.log
 *.lic
 *.license
+*.bak
 .*.clab.y*ml.bak
-configs/grafana/*
-!configs/grafana/*.yml
-!configs/grafana/dashboards/
-!configs/grafana/dashboards/st.json
-prometheus.yml.bak
 .eda_api_address
-**.bak
-configs/servers/webui/index.html
+tools/node_modules
+tools/smoke-test-results

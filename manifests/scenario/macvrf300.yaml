@@ -1,0 +1,29 @@
+# The virtual network that "scenario.sh service-add" creates: one bridge
+# domain, stretched over the fabric with EVPN-VXLAN, on VLAN 300 of every
+# server port. EDA picks the EVI and the VNI from its pools and configures
+# all four leaves in one transaction.
+apiVersion: services.eda.nokia.com/v2
+kind: VirtualNetwork
+metadata:
+  name: macvrf300
+  namespace: eda-telemetry
+spec:
+  bridgeDomains:
+    - name: macvrf300
+      spec:
+        type: EVPNVXLAN
+        eviPool: evi-pool
+        encapOptions:
+          vxlan:
+            tunnelIndexPool: tunnel-index-pool
+            vniPool: vni-pool
+        macLearning:
+          enabled: true
+          agingTimeSeconds: 300
+  vlans:
+    - name: macvrf300
+      spec:
+        bridgeDomain: macvrf300
+        vlanID: "300"
+        interfaceSelectors:
+          - eda.nokia.com/role=edge

@@ -1,0 +1,68 @@
+# The control panel: a web page that shuts and enables ports on the switches
+# themselves, behind the back of EDA, which then reports a deviation, and that
+# sets the rate of the traffic between the servers.
+#
+# nginx serves the page and passes its requests on: JSON-RPC to the switches,
+# the requests for traffic to the agents of the servers. init.sh creates both
+# ConfigMaps from configs/control-panel, with the addresses of the switches
+# and the servers and the flows of traffic.sh.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: control-panel
+  namespace: eda-telemetry
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: control-panel
+  template:
+    metadata:
+      labels:
+        app: control-panel
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.31
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 5
+          volumeMounts:
+            - name: page
+              mountPath: /usr/share/nginx/html
+            # in place of the default server of the image
+            - name: nginx
+              mountPath: /etc/nginx/conf.d
+      volumes:
+        - name: page
+          configMap:
+            name: control-panel
+        - name: nginx
+          configMap:
+            name: control-panel-nginx
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: control-panel
+  namespace: eda-telemetry
+spec:
+  selector:
+    app: control-panel
+  ports:
+    - port: 80
+      targetPort: 80
+---
+# ${EDA_URL}/core/httpproxy/v1/control-panel/
+apiVersion: core.eda.nokia.com/v1
+kind: HttpProxy
+metadata:
+  name: control-panel
+  namespace: eda-system
+spec:
+  authType: atDestination
+  rootUrl: http://control-panel.eda-telemetry.svc.cluster.local/

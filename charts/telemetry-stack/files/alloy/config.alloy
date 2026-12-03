@@ -1,140 +1,310 @@
+// Alloy collects three kinds of logs and writes them to Loki:
+//   job="syslog"          syslog of the SR Linux switches
+//   job="eda-alarms"      alarms that EDA publishes to Kafka
+//   job="eda-deviations"  deviations that EDA publishes to Kafka
+
 logging {
   level  = "info"
   format = "logfmt"
 }
 
-loki.write "alerts" {
+livedebugging {
+  enabled = true
+}
+
+loki.write "local" {
   endpoint {
     url = "http://loki.eda-telemetry.svc:3100/loki/api/v1/push"
   }
 }
 
-loki.write "syslog" {
-  endpoint {
-    url = "http://loki.eda-telemetry.svc:3100/loki/api/v1/push"
+// --- SR Linux syslog -----------------------------------------------------------
+
+loki.source.syslog "srlinux" {
+  listener {
+    address               = "0.0.0.0:1514"
+    protocol              = "udp"
+    idle_timeout          = "300s"
+    label_structured_data = true
+    labels                = { job = "syslog" }
+  }
+
+  relabel_rules = loki.relabel.syslog.rules
+  forward_to    = [loki.process.srlinux.receiver]
+}
+
+loki.relabel "syslog" {
+  forward_to = [loki.write.local.receiver]
+
+  rule {
+    source_labels = ["__syslog_message_hostname"]
+    regex         = "(.+)"
+    target_label  = "source"
+  }
+
+  rule {
+    source_labels = ["__syslog_message_severity"]
+    regex         = "(.+)"
+    target_label  = "level"
+  }
+
+  rule {
+    source_labels = ["__syslog_message_app_name"]
+    regex         = "(.+)"
+    target_label  = "application"
+  }
+
+  rule {
+    source_labels = ["__syslog_message_facility"]
+    regex         = "(.+)"
+    target_label  = "facility"
   }
 }
+
+// SR Linux writes two kinds of messages:
+//   events: "chassis|3636|3636|00116|EV|portUp|N: Interface ethernet-1/3 is now up"
+//   traces: "debug|8601|8707|00029|TR||W: bgpmgr  bgp_mgr_inst.cc:5268  HandleFibMgrNhResolve  vrtr_id_ 1 ..."
+// Events report what happened (a port went down, a BGP session changed state,
+// a commit succeeded) and get the labels kind="event" and event=<name>.
+// Traces are debug output of the applications and get kind="trace".
+//
+// EDA logs in to every switch and subscribes to its state all the time. The
+// events of these management sessions (sessionOpened, subscriptionStart, ...)
+// would bury everything else, so they get kind="session".
+//
+// The prefix moves to structured metadata, the log line keeps the message.
+loki.process "srlinux" {
+  forward_to = [loki.write.local.receiver]
+
+  stage.regex {
+    expression = `^\s*(?P<subsystem>[\w-]+)\|\d+\|\d+\|\d+\|(?P<kind>EV|TR)\|(?P<event>[\w-]*)\|\w: (?P<text>(?s:.*))$`
+  }
+
+  // Traces start with the module, the source location and the function.
+  stage.regex {
+    source     = "text"
+    expression = `^(?P<module>\w+)\s+(?P<location>[\w.-]+:\d+)\s+(?P<function>\S+)\s+(?P<text>(?s:.*))$`
+  }
+
+  stage.template {
+    source   = "kind"
+    template = `{{ if eq .Value "TR" }}trace{{ else if eq .Value "EV" }}{{ if regexMatch "^(session|userAuthentication|subscription)" .event }}session{{ else }}event{{ end }}{{ end }}`
+  }
+
+  stage.labels {
+    values = {
+      kind  = "",
+      event = "",
+    }
+  }
+
+  stage.structured_metadata {
+    values = {
+      subsystem = "",
+      module    = "",
+      location  = "",
+      function  = "",
+    }
+  }
+
+  stage.output {
+    source = "text"
+  }
+}
+
+// --- EDA alarms ----------------------------------------------------------------
+// The Kafka exporter of EDA sends one message every time an alarm is raised,
+// changes or clears:
+//   {"path": ".namespace.alarms.v1.alarm",
+//    "entries": [{"keys": {"alarm_name": "...", "namespace_name": "..."},
+//                 "fields": {"type": "InterfaceDown", "severity": "critical", "cleared": false, ...}}]}
 
 loki.source.kafka "alarms" {
   brokers    = ["kafka.eda-telemetry.svc:9092"]
   topics     = ["alarms"]
   version    = "4.2.0"
   group_id   = "alarms-processor"
-  labels     = { component = "kafka-alarms" }
-  forward_to = [loki.process.alarm_mapper.receiver]
+  labels     = { job = "eda-alarms" }
+  forward_to = [loki.process.alarms.receiver]
 }
 
-loki.process "alarm_mapper" {
-  // Extract alarm data from Kafka JSON
+loki.process "alarms" {
+  forward_to = [loki.write.local.receiver]
+
   stage.json {
     expressions = {
-      alarm_name     = "entries[0].keys.alarm_name",
+      alarm          = "entries[0].keys.alarm_name",
       namespace_name = "entries[0].keys.namespace_name",
-      fields_content = "entries[0].fields",
+      fields         = "entries[0].fields",
     }
   }
 
-  // Add labels
+  // After a restart the exporter first tells that it is in sync with EDA, in
+  // a message without an alarm.
+  stage.drop {
+    source     = "alarm"
+    expression = "^$"
+  }
+
+  stage.json {
+    source      = "fields"
+    expressions = {
+      cleared         = "cleared",
+      severity        = "severity",
+      type            = "type",
+      kind            = "kind",
+      resource        = "resource",
+      group           = "group",
+      description     = "description",
+      probable_cause  = "probableCause",
+      remedial_action = "remedialAction",
+    }
+  }
+
+  stage.template {
+    source   = "state"
+    template = `{{ if eq .cleared "true" }}cleared{{ else }}raised{{ end }}`
+  }
+
+  // Grafana colours log lines by level.
+  stage.template {
+    source   = "level"
+    template = `{{ if eq .cleared "true" }}info{{ else if eq .severity "critical" }}critical{{ else if eq .severity "major" }}error{{ else }}warning{{ end }}`
+  }
+
   stage.labels {
     values = {
-      alarm_name = "alarm_name",
-      namespace_name = "namespace_name",
+      namespace_name = "",
+      severity       = "",
+      type           = "",
+      state          = "",
+      level          = "",
     }
   }
 
-  // Output the alarm message
-  stage.output {
-    source = "fields_content"
+  stage.structured_metadata {
+    values = {
+      alarm           = "",
+      kind            = "",
+      resource        = "",
+      group           = "",
+      description     = "",
+      probable_cause  = "",
+      remedial_action = "",
+    }
   }
 
-  forward_to = [loki.write.alerts.receiver]
+  stage.template {
+    source   = "line"
+    template = `{{ .alarm }} {{ .state }} on {{ .kind }} {{ .resource }}: {{ .probable_cause }}`
+  }
+
+  stage.output {
+    source = "line"
+  }
 }
+
+// --- EDA deviations ------------------------------------------------------------
+// A deviation is configuration on a switch that differs from what EDA intends,
+// for example after a change on the CLI of the switch. EDA sends a message
+// with the intended and the running values when it detects one, and a message
+// with only the keys when the deviation is gone again.
 
 loki.source.kafka "deviations" {
   brokers    = ["kafka.eda-telemetry.svc:9092"]
   topics     = ["deviations"]
   version    = "4.2.0"
   group_id   = "deviations-processor"
-  labels     = { component = "kafka-deviations" }
-  forward_to = [loki.process.deviations_mapper.receiver]
+  labels     = { job = "eda-deviations" }
+  forward_to = [loki.process.deviations.receiver]
 }
 
-loki.process "deviations_mapper" {
-  // Extract deviation data from Kafka JSON
+loki.process "deviations" {
+  forward_to = [loki.write.local.receiver]
+
   stage.json {
     expressions = {
-      deviation_name = "entries[0].keys.deviation_name",
+      deviation      = "entries[0].keys.deviation_name",
       namespace_name = "entries[0].keys.namespace_name",
-      fields_content = "entries[0].fields",
+      fields         = "entries[0].fields",
     }
   }
 
-  // Add labels
+  stage.drop {
+    source     = "deviation"
+    expression = "^$"
+  }
+
+  stage.json {
+    source      = "fields"
+    expressions = {
+      path     = "spec.path",
+      intended = "spec.intendedValues",
+      running  = "spec.runningValues",
+    }
+  }
+
+  // The EDA resources that the deviating configuration belongs to, such as
+  // "Interface leaf1-ethernet-1-49".
+  stage.json {
+    source      = "fields"
+    expressions = {
+      resource = "join(', ', not_null(spec.associatedCrs[*].join(' ', [kind, name]), `[]`))",
+    }
+  }
+
+  // The values are JSON over several lines: one line each, for the tables.
+  stage.template {
+    source   = "intended"
+    template = `{{ if .Value }}{{ regexReplaceAll "\\s+" .Value " " }}{{ end }}`
+  }
+
+  stage.template {
+    source   = "running"
+    template = `{{ if .Value }}{{ regexReplaceAll "\\s+" .Value " " }}{{ end }}`
+  }
+
+  // The name of a deviation starts with the switch: leaf1-67e9648acf8b...
+  stage.regex {
+    source     = "deviation"
+    expression = `^(?P<source>.+)-[0-9a-f]+$`
+  }
+
+  stage.template {
+    source   = "state"
+    template = `{{ if .fields }}detected{{ else }}resolved{{ end }}`
+  }
+
+  stage.template {
+    source   = "level"
+    template = `{{ if .fields }}warning{{ else }}info{{ end }}`
+  }
+
   stage.labels {
     values = {
-      deviation_name = "deviation_name",
-      namespace_name = "namespace_name",
+      namespace_name = "",
+      source         = "",
+      state          = "",
+      level          = "",
     }
   }
 
-  // Output the deviation message
+  stage.structured_metadata {
+    values = {
+      deviation = "",
+      path      = "",
+      running   = "",
+      intended  = "",
+      resource  = "",
+    }
+  }
+
+  stage.template {
+    source   = "line"
+    template = `{{ if .fields }}{{ .path }} runs {{ .running }} instead of the intended {{ .intended }}{{ else }}resolved{{ end }}`
+  }
+
   stage.output {
-    source = "fields_content"
+    source = "line"
   }
-
-  forward_to = [loki.write.alerts.receiver]
-}
-
-// Syslog receiver
-loki.source.syslog "main" {
-  listener {
-    address  = "0.0.0.0:1514"
-    protocol = "udp"
-    idle_timeout = "5m"
-    label_structured_data = true
-    labels = { 
-      job = "syslog",
-    }
-  }
-  
-  relabel_rules = loki.relabel.syslog_labels.rules
-  forward_to = [loki.process.syslog_parser.receiver]
-}
-
-// Extract syslog fields as labels
-loki.relabel "syslog_labels" {
-  rule {
-    source_labels = ["__syslog_message_hostname"]
-    target_label  = "source"
-  }
-  
-  rule {
-    source_labels = ["__syslog_message_severity"]
-    target_label  = "level"
-  }
-  
-  rule {
-    source_labels = ["__syslog_message_app_name"]
-    target_label  = "application"
-  }
-  
-  rule {
-    source_labels = ["__syslog_message_facility"]
-    target_label  = "facility"
-  }
-  
-  rule {
-    source_labels = ["__syslog_message_proc_id"]
-    target_label  = "procid"
-  }
-  
-  forward_to = []
-}
-
-loki.process "syslog_parser" {
-  forward_to = [loki.write.syslog.receiver]
-}
-
-livedebugging {
-  enabled = true
 }

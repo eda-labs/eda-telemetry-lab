@@ -1,3 +1,10 @@
+# The switches of the containerlab variant send their syslog to Alloy in the
+# Kubernetes cluster, which is outside of the management network of the lab.
+# This static route hands it to the containerlab host (10.58.2.1), which
+# routes it on.
+#
+# init.sh fills in the prefix: the address of the Alloy load balancer, or
+# K8S_LB_PREFIX when that is set.
 apiVersion: config.eda.nokia.com/v1
 kind: Configlet
 metadata:
@@ -25,7 +32,7 @@ spec:
           "static-routes": {
             "route": [
               {
-                "prefix": "172.19.255.0/24",
+                "prefix": "__K8S_LB_PREFIX__",
                 "next-hop-group": "clab-k8s-gateway"
               }
             ]

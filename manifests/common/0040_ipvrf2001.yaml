@@ -38,9 +38,15 @@ spec:
           ipPrefix: 10.20.1.254/24
           primary: false
       ipMTU: 9200
+      # The anycast gateway answers on every leaf, so a leaf only sees the ARP
+      # replies of its own servers. The leaves share what they learn in EVPN
+      # MAC/IP routes, which lets each of them route to servers behind the
+      # other leaf pair.
+      evpnRouteAdvertisementType:
+        arpDynamic: true
       ipv4:
         arpTimeoutSeconds: 14400
-        learnUnsolicitedARP: Disabled
+        learnUnsolicitedARP: Enabled
       ipv6:
         learnUnsolicitedNA: Disabled
       router: ipvrf2001
@@ -53,9 +59,15 @@ spec:
           ipPrefix: 10.20.2.254/24
           primary: false
       ipMTU: 9200
+      # The anycast gateway answers on every leaf, so a leaf only sees the ARP
+      # replies of its own servers. The leaves share what they learn in EVPN
+      # MAC/IP routes, which lets each of them route to servers behind the
+      # other leaf pair.
+      evpnRouteAdvertisementType:
+        arpDynamic: true
       ipv4:
         arpTimeoutSeconds: 14400
-        learnUnsolicitedARP: Disabled
+        learnUnsolicitedARP: Enabled
       ipv6:
         learnUnsolicitedNA: Disabled
       router: ipvrf2001
